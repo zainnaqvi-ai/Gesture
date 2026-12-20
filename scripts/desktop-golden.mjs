@@ -50,15 +50,15 @@ try{
     const c=document.querySelector('.feed canvas')
     if(!c)return false
     const pixels=c.getContext('2d').getImageData(0,0,640,480).data
-    if(side===2)return !pixels.some(Boolean)&&document.querySelector('.feedback').innerText.includes('No hands detected')
+    if(side===2)return !pixels.some(Boolean)&&document.querySelector('.feedback').innerText.includes('Ready to sign')
     for(let i=0;i<pixels.length;i+=4){
-     if(pixels[i]===103&&pixels[i+1]===242&&pixels[i+2]===213&&pixels[i+3]===255)
+     if(pixels[i]===(side?103:163)&&pixels[i+1]===(side?242:197)&&pixels[i+2]===(side?213:255)&&pixels[i+3]===255)
       return (i/4%640<320?0:1)===side
     }
     return false
    },side,{timeout:8000})
    assert.equal(await p.locator('.calibration,.diagnosticActions').count(),0)
-   assert.equal(await p.locator('.diagnostics').count(),query?1:0)
+   assert.equal(await p.locator('.diagnostics').count(),0)
    assert(!await p.evaluate(()=>window.guide||[...document.querySelectorAll('.camera,.camera *')].some(e=>
     [null,'::before','::after'].some(p=>getComputedStyle(e,p).borderStyle.includes('dashed')))))
   }
@@ -76,7 +76,7 @@ try{
   await tab.addInitScript(({coarse,mouse})=>{
    const media=window.matchMedia.bind(window)
    const values={'(pointer: coarse)':coarse,'(pointer: fine)':!coarse,'(any-pointer: coarse)':true,
-    '(any-pointer: fine)':mouse,'(any-hover: hover)':mouse}
+    '(any-pointer: fine)':mouse,'(any-hover: hover)':mouse&&!coarse}
    window.matchMedia=query=>{
     const result=media(query)
     if(query in values)Object.defineProperty(result,'matches',{value:values[query]})
@@ -88,9 +88,13 @@ try{
   assert.equal(await route(),desktop)
   await tab.setViewportSize({width:1100,height:650})
   assert.equal(await route(),desktop)
+  if(!desktop){
+   await tab.goto(url+'?desktop=original')
+   assert.equal(await route(),true)
+  }
   await tab.close()
  }
  await p.goto(url+'?desktop=v107')
  assert.equal(await p.evaluate(async()=> (await import('/src/camera.ts')).restored),false)
- console.log('Desktop constraints, both green overlays, hand loss, no guide/calibration, debug gating and V1.0.7 rollback passed')
+ console.log('Desktop constraints, blue and green overlays, hand loss, no guide/calibration, debug gating and V1.0.7 rollback passed')
 }finally{await browser.close()}

@@ -9,17 +9,18 @@ import * as desktop from './desktop/engine'
 // as primary even while a mouse or trackpad is available. Use screen bounds,
 // never the resizable camera panel, and keep compact touch devices on Tasks.
 const hybrid=Math.min(screen.width,screen.height)>=600 &&
- matchMedia('(any-pointer: fine)').matches && matchMedia('(any-hover: hover)').matches
-export const restored=(!device().mobile || hybrid) &&
- new URLSearchParams(location.search).get('desktop')!=='v107'
+ matchMedia('(any-pointer: fine)').matches
+// Explicit comparison links pin a path even if the OS hides its mouse.
+const route=new URLSearchParams(location.search).get('desktop')
+export const restored=route==='original'||(route!=='v107'&&(!device().mobile||hybrid))
 
-export const {Tracker,initModel}=restored?desktop:shared
+export const initModel=restored?desktop.initModel:shared.initModel
 export const Capture=restored?DesktopCapture:SharedCapture
 export const CameraSwitch=restored?DesktopSwitch:SharedSwitch
 export function prepareCamera(){
- if(restored)desktop.Tracker.prepare()
- else shared.Tracker.prepare(device().tracker)
+ if(!restored)shared.Tracker.prepare(device().tracker)
 }
+export function discardCamera(){if(!restored)shared.Tracker.discard()}
 export const cameraConstraints=()=>restored?
  {width:{ideal:640},height:{ideal:480},aspectRatio:{ideal:4/3},facingMode:{ideal:'user'},frameRate:{ideal:30}}:
  device().video

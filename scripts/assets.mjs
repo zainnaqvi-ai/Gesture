@@ -77,3 +77,21 @@ writeFileSync(target+'hands.js','// Modified for Gesture: load TFLite as data an
 // Vite fingerprints the active ONNX weights and bundles their matching spec.
 copyFileSync('models/examples.bin','public/runtime/examples.bin')
 writeFileSync('public/runtime/features.js',readFileSync('src/features.js','utf8')+[sampleLight,observeHands,resources].map(fn=>'\nself.'+fn.name+'='+fn.toString()+';').join('')+'\nself.loadWeights='+loadWeights.toString()+';\nself.handSlots='+handSlots.toString()+';\nself.GestureFeatures={segment,views,chooseResult,pack};\n')
+
+// V1.0.1's worker expects the original Holistic loader, GL binding and
+// feature exports. Keep those files separate from the mobile preload hooks.
+{
+mkdirSync('public/runtime/desktop-v101',{recursive:true})
+for(const name of readdirSync(mp)){
+ if(/^(holistic.*\.(js|binarypb|data|wasm)|pose_landmark_full.tflite)$/.test(name))copyFileSync(mp+'/'+name,'public/runtime/desktop-v101/'+name)
+}
+// Holistic 0.5.1675471629 stores the input texture GL context only in its DOM branch.
+// Mirror that assignment for its OffscreenCanvas branch, without changing the graph.
+const glue=readFileSync(mp+'/holistic.js','utf8')
+const binding='a.i.GL.makeContextCurrent(f);p.h=4'
+if(!glue.includes(binding))throw Error('Review the pinned Holistic worker GL fix')
+writeFileSync('public/runtime/desktop-v101/holistic.js','// Modified for Gesture: use Emscripten majorVersion and bind the GL texture context in workers.\n'+glue.replace('alpha:!1,ua:"undefined"','alpha:!1,majorVersion:"undefined"').replace(binding,
+ 'a.i.GL.makeContextCurrent(f);a.K=a.m.getContext("webgl2")||a.m.getContext("webgl");p.h=4'))
+for(const name of ['ort.wasm.min.js','ort-wasm-simd-threaded.wasm','ort-wasm-simd-threaded.mjs'])copyFileSync(ort+'/'+name,'public/runtime/desktop-v101/'+name)
+writeFileSync('public/runtime/desktop-v101/features.js',readFileSync('src/features.js','utf8')+'\nself.GestureFeatures={segment,views,chooseResult,pack};\n')
+}

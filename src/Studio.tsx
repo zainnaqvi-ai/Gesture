@@ -13,7 +13,7 @@ import {Preferences,usePreferences} from './preferences'
 import {Settings,Learn,About} from './Pages'
 import {diagnostics} from './engine'
 import {Report} from './Diagnostics'
-import {restored,Capture,CameraSwitch,Tracker,initModel,prepareCamera,cameraConstraints} from './camera'
+import {restored,Capture,CameraSwitch,discardCamera,initModel,prepareCamera,cameraConstraints} from './camera'
 
 type Page='home'|'sign'|'learn'|'settings'|'about'
 type Source=Promise<MediaStream>
@@ -78,7 +78,9 @@ export default function Studio(){
   if(pending)clearMessage()
   if(next!=='sign'){setCameraError(undefined)}
   if(next==='sign'&&(page==='home'||!review)){
-   if(page==='home'&&!(navigator as Navigator&{connection?:{saveData:boolean}}).connection?.saveData){
+   if(restored){
+    if(!spatial)warm()
+   }else if(page==='home'&&!(navigator as Navigator&{connection?:{saveData:boolean}}).connection?.saveData){
     warm()
     prepareCamera()
    }
@@ -113,18 +115,20 @@ export default function Studio(){
   clearMessage()
   const camera=navigator.mediaDevices?.getUserMedia?.({video:cameraConstraints(),audio:false})??Promise.reject(Error('Camera unavailable'))
   camera.catch(()=>{})
+  if(restored&&spatial)warm()
   capture(camera)
  }
  useEffect(()=>{
-  const hidden=()=>{if(document.hidden)Tracker.discard()}
+  if(restored)return
+  const hidden=()=>{if(document.hidden)discardCamera()}
   document.addEventListener('visibilitychange',hidden)
-  window.addEventListener('pagehide',Tracker.discard)
-  window.addEventListener('blur',Tracker.discard)
+  window.addEventListener('pagehide',discardCamera)
+  window.addEventListener('blur',discardCamera)
   return ()=>{
    document.removeEventListener('visibilitychange',hidden)
-   window.removeEventListener('pagehide',Tracker.discard)
-   window.removeEventListener('blur',Tracker.discard)
-   if(page==='sign')Tracker.discard()
+   window.removeEventListener('pagehide',discardCamera)
+   window.removeEventListener('blur',discardCamera)
+   if(page==='sign')discardCamera()
   }
  },[page])
  const warm=()=>{if(!(navigator as Navigator&{connection?:{saveData:boolean}}).connection?.saveData)initModel().catch(()=>{})}
@@ -263,7 +267,7 @@ export default function Studio(){
    {page==='learn'?<Learn/>:page==='settings'?<Settings cloud={voice.cloud} calibrate={diagnostics&&!restored&&device().calibrate?()=>{
     setReview(false);navigate('sign');transition('prompt')
    }:undefined}/>:page==='about'?<About/>:<>
-    {!welcome&&<dialog className="consent" data-stage={scene.active?'cinema':undefined} ref={consent} onClose={()=>{if(!source)Tracker.discard()}}
+    {!welcome&&<dialog className="consent" data-stage={scene.active?'cinema':undefined} ref={consent} onClose={()=>{if(!source)discardCamera()}}
      onKeyDown={e=>{if(scene.active&&e.key==='Escape'){e.preventDefault();navigate('home')}}} aria-labelledby="camera-title" aria-describedby="camera-details">
      <div className="consentMark"><Video aria-hidden="true"/></div>
      <h2 id="camera-title" tabIndex={-1}>{t('Use your camera?','کیمرہ استعمال کریں؟')}</h2>
