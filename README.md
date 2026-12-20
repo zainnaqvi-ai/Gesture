@@ -17,7 +17,7 @@ This Pakistan-first pilot for the Pak Angels Generative & Agentic AI Cohort 12 M
 1. Open **Learn PSL** for 40 sign entries, mirrored landmark examples and dictionary video links.
 2. Select **Start Signing** and allow camera access when prompted. Wait for the ready cue. Sign one word at a time, lowering both hands for roughly a second between signs.
 3. Review up to 20 signs. Remove mistakes and repeat them. Select **Finish signing**, then **Compose message**.
-4. Check the meaning. If multiple interpretations appear, choose one or return to editing without losing your signs.
+4. Check each proposed meaning and any signs left out. Confirm only if the wording fits. Edit your signs or choose another suggestion without another API request. If composition fails, the original signs remain available for editing and manual retry.
 5. Choose text and audio languages independently. Check both translations, select **Approve message** and then **Play**.
 
 V1 uses a live camera and a limited vocabulary. It cannot interpret unrestricted PSL, replace a qualified interpreter or reliably handle urgent situations.
@@ -33,13 +33,13 @@ flowchart TD
   Model --> Review[Reject uncertain signs and review sequence]
   Review -->|Reviewed IDs| API[Netlify composition function]
   API --> RAG[Retrieve PSL meanings and evidence]
-  RAG --> Groq[Groq GPT-OSS 20B]
+  RAG --> Groq[Groq GPT-OSS 120B]
   Groq --> Check[Validate bilingual candidates]
   Check -->|One bounded repair| Groq
   Check -->|Grounded| Choice[Choose or clarify meaning]
-  API -->|Unavailable| Local[Labelled dictionary fallback]
-  Check -->|Unresolved| Local
-  Local --> Choice
+  API -->|Unavailable| Local[Original signs and retry]
+  Check -->|No valid wording| Local
+  Local --> Review
   Choice -->|Edit| Review
   Choice --> Approval[Review text and approve]
   Approval -->|Play| Device[Local voice or available clips]
@@ -48,7 +48,7 @@ flowchart TD
 
 **Recognition.** React and TypeScript keep the preview separate from tracking. A worker handles one frame at a time where supported. Six temporal bins summarize shape, movement and hand presence. A kernel ridge classifier runs locally with calibrated rejection checks and single-hand normalization.
 
-**Generation.** The server retrieves ordered definitions, bilingual examples and source links by sign ID. When configured and available, Groq is the first composition path for one to 20 signs. It can combine related clauses, share a predicate and vary word order. One structured response can propose up to three readings. Server and browser check evidence, subjects, negation and bilingual coverage. Invalid wording can receive one repair. Fallback notices distinguish unverified wording from timeouts, rate limits and quota exhaustion.
+**Generation.** The server retrieves each relevant PSL meaning once and keeps the order of all sign occurrences. Groq GPT-OSS 120B uses medium reasoning and returns only bilingual wording. Gesture matches English and Urdu to the same supported meaning, checks subjects and negation, and records which signs are explicit, proposed or unresolved. The browser verifies this mapping again. One composition can offer up to three distinct suggestions. Inferred requests require confirmation. A failed check can receive one correction if time and quota allow.
 
 **Access.** An original static hand appears first. Capable devices load the articulated WebGL2 hand in a worker with interactive lighting and landmarks. Decorative rendering stops as signing begins. Lighter rendering, reduced motion, high contrast, larger text, keyboard controls, skippable transitions and Urdu right-to-left layout are supported. Open `/?visual=c` for the stable fallback.
 
@@ -61,8 +61,8 @@ flowchart TD
 | Supported archived webcam clips | 620 correct, 94 rejected and 2 wrong out of 716 |
 | Unsupported webcam clips | 11 accepted out of 493 |
 | Frozen recognition decisions | 1,209 of 1,209 unchanged |
-| Unit and mocked regression tests | 79 passed |
-| Original V1 live Groq checks, before contextual refinement | 3 of 3 passed first attempt, 3,032 tokens |
+| Unit and mocked regression tests | 90 passed |
+| GPT-OSS 120B live check | One grounded suggestion from one request, 1,415 tokens |
 
 The 86.6% recognition result covers 36 classes in a device-held-out archive. Signer identities were unavailable. Help, Need, Doctor and Hungry have no webcam examples in that evaluation. See [methodology and reproduction](FEASIBILITY.md).
 
@@ -76,7 +76,7 @@ npm test
 npm run dev
 ```
 
-Open [Gesture locally](http://127.0.0.1:5180/). Camera access requires localhost or HTTPS. For cloud features, copy `.env.example` to a private `.env` if absent. Set `GROQ_API_KEY` for composition and `ELEVENLABS_API_KEY` for optional Urdu speech. Restart the server. Keep keys out of Git and client variables. Without keys the app uses local alternatives.
+Open [Gesture locally](http://127.0.0.1:5180/). Camera access requires localhost or HTTPS. For cloud features, copy `.env.example` to a private `.env` if absent. Set `GROQ_API_KEY` for composition and `ELEVENLABS_API_KEY` for optional Urdu speech. Restart the server. Keep keys out of Git and client variables. Without a Groq key you can still review signs, but AI composition is unavailable. Without the optional speech key Gesture tries local playback.
 
 ## Netlify
 

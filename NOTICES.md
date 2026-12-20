@@ -4,7 +4,7 @@
 
 - [Dynamic Word-Level Pakistan Sign Language Dataset](https://huggingface.co/datasets/mohibkhansherwani/DynamicWordLevelPakistanSignLanguageDataset), Mohib Ullah Khan Sherwani and the SignSpeak team. The dataset card specifies [Apache 2.0](models/Apache-2.0.txt). Gesture selected and processed the V2 landmark sequences, trained the 40-output classifier, calculated its calibration and hand guard, and repacked 40 examples as float32 for mirrored playback. The exported ONNX weights, associated JSON and example file are included. The full archive is obtained separately.
 - [Pakistan Sign Language dictionary](https://psl.org.pk/dictionary) by Family Educational Services Foundation provides external reference demonstrations. Gesture links to the pages. The videos remain with their publishers.
-- Groq hosts the composition model. Its weights are not distributed here.
+- Groq hosts [OpenAI GPT-OSS 120B](https://console.groq.com/docs/model/openai/gpt-oss-120b) for bilingual composition. Gesture calls the service through a server function. No GPT-OSS weights or provider credentials are distributed here.
 
 ## Application assets and libraries
 

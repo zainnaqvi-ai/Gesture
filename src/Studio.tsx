@@ -5,7 +5,7 @@ import {enhanced,cinema,spatial} from './visual-mode'
 import {Journey,Portrait,useJourney} from './Journey'
 import {limit} from './grammar.mjs'
 import {findSign,needsClarification} from './lexicon.mjs'
-import {dictionary,verifyResponse} from './readings.mjs'
+import {recognized,verifyResponse} from './readings.mjs'
 import {HandOff,Mark,Sculpture,Quality,rememberSurface} from './Visuals'
 import {useSpeech,type Phrase} from './speech'
 import {Preferences,usePreferences} from './preferences'
@@ -16,6 +16,7 @@ import Capture,{CameraSwitch} from './Capture'
 type Page='home'|'sign'|'learn'|'settings'|'about'
 type Source=Promise<MediaStream>
 type Answer=Phrase&{action:'compose'|'clarify';prepareSpeech:boolean;problem?:string
+ scope?:{unresolved:string[];proposed:string[]}
  review?:{merged:boolean;assistance:boolean;list:boolean;personal:boolean}}
 export default function Studio(){
  const preferences=usePreferences(),{prefs:p,change,t}=preferences
@@ -132,18 +133,18 @@ export default function Studio(){
    if(!verifyResponse(result,ids,clarify,import.meta.env.DEV))throw Error()
    if(request.current!==ctrl||ctrl.signal.aborted)return
    const {alternatives,...primary}=result
-   const choices:Answer[]=[primary,...alternatives].map(item=>({...item,ids,personal:clarify,
+   const choices:Answer[]=[primary,...alternatives].map(item=>({...item,ids:item.spokenIds??ids,personal:clarify,
     action:primary.action,prepareSpeech:primary.prepareSpeech}))
    offer(choices)
    choose(clarify&&choices.length>1)
    show(choices[0])
   }catch{
    if(request.current!==ctrl||ctrl.signal.aborted&&ctrl.signal.reason!=='timeout')return
-   show({...dictionary(ids,clarify,clarify),ids,personal:clarify,problem:ctrl.signal.aborted?'timeout':issue,
-    action:clarify?'clarify':'compose',prepareSpeech:!clarify})
+   show({...recognized(ids,clarify),ids,personal:clarify,problem:ctrl.signal.aborted?'timeout':issue,
+    action:clarify?'clarify':'compose',prepareSpeech:false})
   }finally{clearTimeout(timeout);if(request.current===ctrl){request.current=null;wait(false)}}
  }
- const msg=!choosing&&answer?.prepareSpeech?answer:undefined
+ const msg=!choosing&&answer?.prepareSpeech&&!answer.problem?answer:undefined
  const continuity=useContinuity(msg,page==='sign'&&review&&!expanded)
  const ur=p.ui==='ur'
  const unblock=t('In the address bar, open site permissions and set Camera to Allow. Refresh if prompted, then turn the camera on.','ایڈریس بار میں سائٹ کی اجازتیں کھول کر کیمرے کو اجازت دیں۔ اگر کہا جائے تو صفحہ ریفریش کریں، پھر کیمرہ چلائیں۔')
@@ -177,7 +178,6 @@ export default function Studio(){
   if(!msg)return null
   const length=msg[p.text].length
   return <div className="result" data-size={length>110?'long':length>54?'medium':'short'}>
-   {origin&&<p className="source" role="status">{origin}</p>}
    <h1 ref={full?undefined:messageRef} tabIndex={0} lang={p.text} dir={p.text==='ur'?'rtl':'ltr'} key={p.text} aria-live="polite">{msg[p.text]}</h1>
    <div className="languageControls">{language('text')}{language('speech')}</div>
    {p.speech==='ur'&&voice.cloud&&<p className="attribution">{t('Play sends approved Urdu to the speech service.','پلے دبانے پر اردو عبارت آواز کی سروس کو بھیجی جاتی ہے۔')}</p>}
@@ -198,15 +198,21 @@ export default function Studio(){
  }
  function notice(problem?:string,speech=false){
   if(speech&&problem==='local')return t('Using a local Urdu voice.','مقامی اردو آواز استعمال ہو رہی ہے۔')
-  const reason=problem==='quota'?t('Usage allowance exhausted.','استعمال کی حد ختم ہو گئی ہے۔'):problem==='rate'?t('Too many requests. Try again shortly.','کچھ دیر بعد دوبارہ کوشش کریں۔'):problem==='length'?t('Message too long for cloud speech.','آن لائن آواز کے لیے پیغام بہت طویل ہے۔'):problem==='grounding'?t('Wording could not be verified.','عبارت کی تصدیق نہیں ہو سکی۔'):problem==='timeout'?t('AI composition timed out.','عبارت بنانے کا وقت ختم ہو گیا۔'):problem==='malformed'?t('AI returned an unreadable response.','اے آئی کا جواب پڑھا نہیں جا سکا۔'):speech?t('Cloud voice unavailable.','آن لائن آواز دستیاب نہیں۔'):t('AI composition is unavailable right now.','اے آئی فی الحال عبارت نہیں بنا سکتی۔')
-  return reason+' '+(speech?t('Using local Urdu.','مقامی اردو آواز استعمال ہو رہی ہے۔'):t('Using dictionary wording.','لغت کی عبارت دکھائی جا رہی ہے۔'))
+  const reason=problem==='truncated'?t('AI composition stopped before completion.','اے آئی کی عبارت مکمل نہیں ہوئی۔'):problem==='quota'?t('Usage allowance exhausted.','استعمال کی حد ختم ہو گئی ہے۔'):problem==='rate'?t('Too many requests. Try again shortly.','کچھ دیر بعد دوبارہ کوشش کریں۔'):problem==='length'?t('Message too long for cloud speech.','آن لائن آواز کے لیے پیغام بہت طویل ہے۔'):problem==='grounding'?t('Wording could not be verified.','عبارت کی تصدیق نہیں ہو سکی۔'):problem==='timeout'?t('AI composition timed out.','عبارت بنانے کا وقت ختم ہو گیا۔'):problem==='malformed'?t('AI returned an unreadable response.','اے آئی کا جواب پڑھا نہیں جا سکا۔'):speech?t('Cloud voice unavailable.','آن لائن آواز دستیاب نہیں۔'):t('AI composition is unavailable right now.','اے آئی فی الحال عبارت نہیں بنا سکتی۔')
+  return reason+' '+(speech?t('Using local Urdu.','مقامی اردو آواز استعمال ہو رہی ہے۔'):t('Showing recognized signs only.','صرف شناخت شدہ اشارے دکھائے جا رہے ہیں۔'))
  }
  const origin=answer?.problem?notice(answer.problem):''
+ const retry=<button onClick={()=>compose()} disabled={pending}>{t('Retry composition','پیغام دوبارہ بنائیں')}</button>
  const flags=answer?.review
+ const loose=answer?.scope?.unresolved.map(ref=>{
+  const sign=findSign(ids[Number(ref.slice(1))-1])!
+  return t(sign.name,sign.ur)
+ }).join(ur?'، ':', ')
  const clarification=flags&&[
   flags.merged&&t('Use just one greeting?','کیا ایک ہی سلام رکھیں؟'),
   flags.assistance&&t('Are you asking for help for yourself?','کیا آپ اپنے لیے مدد مانگ رہے ہیں؟'),
-  flags.list&&t('The items are listed separately. Is that right?','چیزیں الگ درج ہیں۔ کیا یہ درست ہے؟')
+  loose&&answer&&answer.ids.length<ids.length&&t('Leave these signs out?','کیا یہ اشارے چھوڑ دیں؟')+' '+loose,
+  flags.list&&answer?.ids.length===ids.length&&t('The items are listed separately. Is that right?','چیزیں الگ درج ہیں۔ کیا یہ درست ہے؟')
  ].filter(Boolean).join(' ')
  const strip=ids.length>0&&<div ref={continuity.strip} className="strip" aria-label={t('Recognized signs','شناخت شدہ اشارے')}>
   {ids.map((id,i)=>{const s=findSign(id)!,name=t(s.name,s.ur)
@@ -280,15 +286,15 @@ export default function Studio(){
        <button className="dismiss" aria-label={t('Close','بند کریں')} onClick={()=>dialog.current?.close()}><X/></button>{expanded&&output(true)}
       </dialog>
      </>:ids.length?<>
-      <h1>{choosing?t('Which meaning fits?','آپ کا کیا مطلب ہے؟'):answer?t('Is this what you mean?','کیا آپ کا یہی مطلب ہے؟'):t('Review your signs','اشارے دیکھیں')}</h1>
+      <h1>{answer?.problem?t('Review your signs','اشارے دیکھیں'):choosing?t('Which meaning fits?','آپ کا کیا مطلب ہے؟'):answer?t('Is this what you mean?','کیا آپ کا یہی مطلب ہے؟'):t('Review your signs','اشارے دیکھیں')}</h1>
       {strip}
-      {choosing?<><div className="actions">
+      {answer?.problem?<><p role="status">{origin}</p><div className="actions">{retry}<button onClick={clearMessage}><PencilLine/>{t('Edit signs','اشارے درست کریں')}</button></div></>:choosing?<><div className="actions">
        {options.map((option,i)=><button key={i} lang={p.text} dir="auto" onClick={()=>pick(option)}>
         {option.review?.merged&&<small lang={p.ui}>{t('Repeated greeting combined','دہرایا ہوا سلام ایک بار')} · </small>}{option[p.text]}
        </button>)}
        <button onClick={clearMessage}><PencilLine/>{t('Edit signs','اشارے درست کریں')}</button>
       </div></>:answer?<><p className="reading" lang={p.text} dir="auto">{answer[p.text]}</p>
-       {clarification&&<small role="status">{clarification}</small>}{origin&&<small role="status">{origin}</small>}
+       {clarification&&<small role="status">{clarification}</small>}
        <div className="actions"><button className="primary" onClick={()=>{continuity.remember();show({...answer,action:'compose',prepareSpeech:true})}}><Check/>{t('Yes, use this','جی ہاں، یہی مطلب ہے')}</button>{options.length>1&&<button onClick={()=>choose(true)}>{t('Other wordings','دوسرے انداز')}</button>}<button onClick={clearMessage}><PencilLine/>{t('Edit signs','اشارے درست کریں')}</button></div>
       </>:<><p>{t('Select a sign to remove it. Compose when the order is right.','حذف کرنے کے لیے اشارہ منتخب کریں۔ ترتیب درست ہو تو پیغام بنائیں۔')}</p>
        <button className="primary" disabled={pending} onClick={()=>compose()}>{pending?<LoaderCircle className="spin"/>:<Sparkles/>}{pending?t('Composing…','تیار ہو رہا ہے…'):t('Compose message','پیغام بنائیں')}</button></>}

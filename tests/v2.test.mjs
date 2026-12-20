@@ -3,7 +3,9 @@ import assert from 'node:assert/strict'
 import {readFileSync,statSync} from 'node:fs'
 import {signs,findSign,needsClarification,retrieve,catalog,recordings} from '../src/lexicon.mjs'
 import {compose} from '../netlify/functions/compose.mjs'
-const local=ids=>compose(ids,true,'plain',undefined)
+import {dictionary} from '../src/readings.mjs'
+// Exercise trusted lexical forms independently from generation failure.
+const local=ids=>dictionary(ids,true,false)
 test('preserve explicit subjects and clarify implicit hunger',async()=>{
  const listening=['you','need','help']
  assert.equal(needsClarification(listening),false)

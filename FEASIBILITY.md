@@ -15,9 +15,11 @@ Earlier Python and browser ONNX top labels matched on 1,209/1,209 clips with a m
 
 ## Contextual composition checks
 
-Five additional mocked tests cover compatible fragments, reordered subjects and objects, repeated greetings, unrelated nouns, negation and bounded sequences. All 79 tests passed. Every grouped suggestion retains occurrence references. Unrelated objects stay in a list without an invented request. A shortened greeting requires an alternative preserving repetition. An inferred request for help requires confirmation. Browser checks verified that changing interpretations used no further provider requests and editing retained the original signs.
+All 90 tests passed. Browser checks covered alternative selection without a second request, late replies, original sign recovery, manual retry and speech approval. Tests include questions, subject and negation changes, unsupported possession, repeated occurrences, bilingual mismatches, fabricated evidence and sequences up to 20 signs.
 
-The original live results below predate this refinement. The revised prompt has only been tested with mocks. A missing server key still triggers a labelled dictionary fallback.
+Earlier responses invented possession or copied occurrence references incorrectly. In the current version, Groq returns English and Urdu only. The server independently matches both languages to a supported reading, maps each occurrence and separates suggested intent from unresolved items. The browser checks the same evidence before confirmation.
+
+One ten-sign live check used GPT-OSS 120B at medium reasoning with a 4,096-token completion budget. It returned one suggestion in 1,911 ms with a normal stop. Usage was 640 input and 775 completion tokens, including 684 reasoning tokens. No repair or speech service request was made. Five explicit signs were preserved, two supported a proposed first-person state and request, and three unrelated objects remained for review. The suggestion required confirmation. The conjunction between the statement and question sounded slightly awkward. This single check cannot establish general quality or accuracy. The bounded validator can still decline unfamiliar phrasing.
 
 ## Original V1 composition evidence
 
@@ -61,6 +63,7 @@ node scripts/refresh.mjs
 node scripts/edges-c2.mjs
 npm run layout
 node scripts/message-ui.mjs --choices
+node scripts/message-ui.mjs --failures
 node scripts/smoke.mjs --flow-only --speech-outage
 node scripts/camera-c2.mjs
 ```
@@ -74,4 +77,4 @@ node scripts/hands.mjs
 
 ## Operations
 
-The composition endpoint accepts up to 20 known IDs in a bounded JSON request. One repair shares the 11-second provider deadline. Speech requires approved, validated Urdu and limits cloud playback to 260 characters. Each warm function instance coalesces matching in-flight requests and applies provider cooldowns. Functions use no-store responses. The static configuration restricts the camera to the site, disables microphone access and limits resource origins. Public endpoints still require usage monitoring. Check HTTPS, function configuration, abuse limits and browser permissions on the actual host before field use.
+The composition endpoint accepts up to 20 known IDs in a bounded JSON request. At most one eligible correction shares the 11-second provider deadline and requires remaining provider quota. The completion budget rises to 5,120 tokens for 13–20 signs. Incomplete generations return to review. Speech requires approved, validated Urdu and limits cloud playback to 260 characters. Each warm function instance coalesces matching in-flight requests and applies provider cooldowns. Functions use no-store responses. The static configuration restricts the camera to the site, disables microphone access and limits resource origins. Public endpoints still require usage monitoring. Check HTTPS, function configuration, abuse limits and browser permissions on the actual host before field use.

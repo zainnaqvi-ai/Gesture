@@ -18,7 +18,11 @@ try{
  await p.route('**/api/compose',async r=>{
   compositionPosts++
   const {ids}=r.request().postDataJSON()
-  const json=await compose(ids,false,'plain',undefined,fetch,true,needsClarification(ids))
+  const suggestion=leftWater?{en:'I need water.',ur:'مجھے پانی کی ضرورت ہے۔'}:
+   {en:'Hello! I need help.',ur:'ہیلو! مجھے مدد کی ضرورت ہے۔'}
+  const send=async()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({candidates:[suggestion]})}}]})
+  const json=await compose(ids,false,'plain','mock',send,true,needsClarification(ids))
+  assert.equal(json.source,'mock')
   return r.fulfill({json})
  })
  await p.route('**/api/speech',r=>{

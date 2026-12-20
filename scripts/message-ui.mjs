@@ -1,7 +1,7 @@
 // Dev-only event injection. No model changes or provider traffic.
 import {chromium} from 'playwright-core'
 import {compose} from '../netlify/functions/compose.mjs'
-import {needsClarification} from '../src/lexicon.mjs'
+import {needsClarification,retrieve} from '../src/lexicon.mjs'
 import {mkdirSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const dir='.validation/message-ui'
@@ -17,20 +17,24 @@ try{
  await p.route('**/api/compose',async r=>{
   const {ids}=r.request().postDataJSON()
   compositions++
-  if(choices){
+  if(choices||!process.argv.includes('--failures')||problem==='resolved'){
    const send=async(_,init)=>{
     attempts++
-    const {proof,readings}=JSON.parse(JSON.parse(init.body).messages[1].content)
+    assert.deepEqual(JSON.parse(JSON.parse(init.body).messages[1].content).sequence,ids)
     if(ids.includes('hungry')){
-     const candidates=readings.slice(0,2).map(({groups},i)=>({...proof,groups,
-      en:(i?'Hi, ':'Hi! Hi, ')+"I'm hungry and need assistance.",
-      ur:(i?'ہیلو، ':'ہیلو! ہیلو، ')+'مجھے بھوک لگی ہے اور مدد چاہیے۔'}))
+     const candidates=(ids.includes('hello')?[0,1]:[0]).map(i=>({
+      en:(ids.includes('hello')?i?'Hi, ':'Hi! Hi, ':'')+"I'm hungry and need assistance.",
+      ur:(ids.includes('hello')?i?'ہیلو، ':'ہیلو! ہیلو، ':'')+'مجھے بھوک لگی ہے اور مدد چاہیے۔'}))
      return Response.json({choices:[{message:{content:JSON.stringify({candidates})}}]})
     }
-    const candidates=readings.map(({groups,forms})=>({...proof,groups,en:forms.map(f=>f[0]).join(' '),ur:forms.map(f=>f[1]).join(' ')}))
+    const forms=retrieve(ids,true).map(c=>c.forms[0])
+    const candidates=ids.includes('bicycle')?[
+     {en:'I need water.',ur:'مجھے پانی چاہیے۔'},{en:'I need a bicycle.',ur:'مجھے سائیکل چاہیے۔'}
+    ]:[{en:forms.map(f=>f[0]).join(' '),ur:forms.map(f=>f[1]).join(' ')}]
     return Response.json({choices:[{message:{content:JSON.stringify({candidates})}}]})
    }
    const result=await compose(ids,false,'plain','mock',send,true,needsClarification(ids))
+   expected=result
    return r.fulfill({json:result})
   }
   expected=await compose(ids,false,'plain',null,undefined,true)
@@ -69,7 +73,7 @@ try{
   await p.evaluate(ids=>window.simulate(ids),ids)
   await p.locator('.controls .primary').click()
   await p.locator('.review>.primary').click()
-  if(choices)return
+  if(choices||process.argv.includes('--failures'))return
   await main.waitFor()
   assert.equal(await main.locator('h1').innerText(),expected.en)
  }
@@ -106,15 +110,15 @@ try{
   await p.getByText('Which meaning fits?').waitFor()
   assert.equal(await button('Yes, use this').count(),0)
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
-  await click('Water. I need a bicycle. Help.')
+  await click('I need a bicycle.')
   await click('Other wordings')
-  await click('I need water. Bicycle. Help.')
+  await click('I need water.')
   await click('Yes, use this')
-  assert.equal(await main.locator('h1').innerText(),'I need water. Bicycle. Help.')
+  assert.equal(await main.locator('h1').innerText(),'I need water.')
   assert.equal(await button('Play · English').count(),0)
   await click('Approve message')
   await click('Other wordings')
-  await click('Water. Need. Bicycle. Help.')
+  await click('I need a bicycle.')
   await click('Yes, use this')
   await button('Approve message').waitFor()
   assert.equal(compositions,1)
@@ -160,6 +164,15 @@ try{
   assert.equal(await p.locator('.strip button').count(),4)
   assert.equal(compositions,5)
   assert.equal(attempts-previous,1)
+  await load(['water','bicycle','water','help','hungry'])
+  await p.getByText(/Water, Bicycle, Water/).waitFor()
+  assert.equal(await p.locator('.strip button').count(),5)
+  const beforeApproval=attempts
+  await click('Yes, use this')
+  assert.equal(await main.locator('h1').innerText(),"I'm hungry and need assistance.")
+  await click('Edit signs')
+  assert.equal(await p.locator('.strip button').count(),5)
+  assert.equal(attempts,beforeApproval)
   assert.equal(posts,0)
   assert.deepEqual(issues,[])
   console.log('Distinct choices, one request, approval reset, Edit signs and late reply passed')
@@ -191,11 +204,16 @@ try{
     problem=issue
     await p.setViewportSize({width:390,height:844})
     await load(['water'],ui,issue==='rate'?'dark':issue==='quota'?'contrast':'light')
-    const feedback=main.locator('.source[role=status]')
+    const feedback=p.locator('.review>p[role=status]')
     const notice=await feedback.innerText()
     assert(notice.includes(ur?urdu:english))
-    assert(notice.includes(ur?'لغت':'dictionary'))
-    assert(!/Groq|private|HTTP|API/.test(await main.innerText()))
+    assert(notice.includes(ur?'شناخت شدہ اشارے':'recognized signs only'))
+    assert(!/Groq|private|HTTP|API/.test(notice))
+    assert.equal(await main.count(),0)
+    assert.equal(await p.locator('.strip button').count(),1)
+    problem='resolved'
+    await p.getByRole('button',{name:ur?'پیغام دوبارہ بنائیں':'Retry composition'}).click()
+    await main.waitFor()
     await main.locator('.primary').click()
     const speech=main.locator('p[role=status]:not(.source)')
     const play=async()=>{
@@ -222,7 +240,19 @@ try{
    }
   }
   assert.deepEqual(issues,[])
-  console.log('Bilingual AI, rate, quota, rejected wording, dictionary, equivalent and unmatched voice, speech failure, approval and edit passed')
+  problem='grounding'
+  await load(['doctor','help','hungry'])
+  const retry=p.getByRole('button',{name:'Retry composition'})
+  await retry.waitFor()
+  assert.equal(await p.locator('.strip button').count(),3)
+  assert.equal(await main.count(),0)
+  const beforeRetry=compositions
+  await retry.click()
+  await retry.waitFor()
+  assert.equal(compositions,beforeRetry+1)
+  await p.getByRole('button',{name:'Edit signs'}).click()
+  assert.equal(await p.locator('.strip button').count(),3)
+  console.log('Bilingual AI failures, original signs, manual retry, voice fallback, approval and edit passed')
  }else{
  for(const [kind,ids] of [['short',['water']],['medium',Array(4).fill('have_a_good_day')],['maximum',Array(20).fill('ihaveacomplaint')],['maxUrdu',Array(20).fill('have_a_good_day')]]){
   await load(ids)

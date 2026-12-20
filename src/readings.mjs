@@ -1,6 +1,6 @@
 // A reading is an ordered partition of occurrences, not a bag of keywords.
 // The same grammar checks the server response, the browser and approved speech.
-import {retrieve,render,forkAt,catalog,greeting,objects,listItem,openingSign} from './lexicon.mjs'
+import {retrieve,render,literal,forkAt,catalog,greeting,objects,listItem,openingSign} from './lexicon.mjs'
 import {canJoin,join,evidenceId} from './grammar.mjs'
 
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
@@ -9,11 +9,12 @@ const finish=(s,i)=>marks.test(s)?s:s+(i?'۔':'.')
 const stem=s=>s.replace(marks,'').replaceAll('’',"'").toLowerCase().replace(/ +/g,' ')
 const aliases={
  goodbye:[['Goodbye','اللہ حافظ'],['Good bye','خدا حافظ']],
+ excuseme:[['Excuse me','معاف کیجئے'],['Excuse me','معاف کریں']],
  hello:[['Hi','ہیلو'],['Hello','سلام'],['Hi','سلام']],
  'assalam-o-alaikum':[['Assalamu Alaikum','السلام علیکم'],['Assalam Alaikum','السلام علیکم'],['Assalam-u-Alaikum','السلام علیکم'],['Peace be upon you','السلام علیکم']],
  thankyou:[['Thanks','شکریہ']],donttouch:[["Don't touch",'نہ چھوئیں'],['Do not touch','نہ چھوئیں']],
  ihaveacomplaint:[["I've got a complaint",'مجھے شکایت ہے']],
- hungry:[["I'm hungry",'مجھے بھوک لگی ہے']]
+ hungry:[["I'm hungry",'مجھے بھوک لگی ہے'],['I feel hungry','مجھے بھوک لگ رہی ہے']]
 }
 function variants(c){
  const pairs=[...c.forms]
@@ -118,17 +119,37 @@ export function dictionary(ids,personal,required){
  const sentences=plan.map(c=>ids.length===1?c.forms[0]:c.forms[0].map(finish))
  return {...render(sentences,'local'),sentences,parts:sentences,groups:groups(plan),...evidence(ids,required)}
 }
+export function recognized(ids,required){
+ const parts=literal(ids)
+ return {...render(parts,'local'),sentences:parts,parts,groups:ids.map(id=>[id]),...evidence(ids,required)}
+}
+// The signer controls proposed predicates. Unbound objects beside a proposal
+// stay in the review strip with every occurrence, outside the spoken text.
+function partition(plan){
+ const scope={explicit:[],proposed:[],unresolved:[]},spoken=[]
+ const inferred=c=>c.assistance||c.intent||c.joined?.some(p=>p.intent)
+ const separate=plan.some(inferred)
+ let i=0
+ for(const c of plan){
+  const held=separate&&(c.items||c.ids.length===1&&(listItem(c.ids[0])||c.ids[0]==='help'))
+  const bucket=held?'unresolved':c.merged||inferred(c)?'proposed':'explicit'
+  for(const id of c.ids)scope[bucket].push(evidenceId(i++))
+  if(!held)spoken.push(c)
+ }
+ return {scope,spoken}
+}
 export function describe(plan){
  const labels=acts(plan)
- return {groups:groups(plan),acts:plan.map((c,i)=>c.kind||labels[i]),
+ const {scope,spoken}=partition(plan)
+ return {groups:groups(plan),scope,acts:plan.map((c,i)=>!spoken.includes(c)?'review only':c.kind||labels[i]),
   forms:plan.some(c=>c.kind)?[]:plan.map(c=>c.forms[0])}
 }
-const fields=['en','ur','groups','signIds','evidenceIds','clarification']
+const fields=['en','ur']
 const shape=(o,keys)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k))
 function textIssue(text,lang,n){
  if(typeof text!=='string'||!text.trim())return 'schema'
  if(text.length>64*n)return 'length'
- if(!(lang?/^[\p{Script=Arabic}\u064B-\u065F .!،,۔؛;]+$/u:/^[\p{Script=Latin} .!;,'’‐‑\-]+$/u).test(text))return 'script'
+ if(!(lang?/^[\p{Script=Arabic}\u064B-\u065F .!؟،,۔؛;]+$/u:/^[\p{Script=Latin} .!?;,'’‐‑\-]+$/u).test(text))return 'script'
 }
 // Only these two salutations share the generic act of opening a conversation.
 // Collapsing their adjacency must keep the more specific greeting of peace.
@@ -138,18 +159,6 @@ const salutation=id=>id==='hello'||id===peace
 function greetingCount(plan){
  const end=plan.findIndex(c=>!salutation(c.ids[0]))
  return end<0?plan.length:end
-}
-function matchesGroups(plan,provided){
- if(plan.some(c=>c.merged))return false
- const count=greetingCount(plan)
- if(count<2)return same(groups(plan),provided)
- // The caller already checked flattened IDs including order and multiplicity.
- let n=0,i=0
- while(n<count&&i<provided.length){
-  if(!provided[i].length)return false
-  n+=provided[i++].length
- }
- return n===count&&same(groups(plan.slice(count)),provided.slice(i))
 }
 const openings=[
  /^(?:(hello|hi)|(?:as[ ‐‑-]?s?ala{1,2}m(?:[ ‐‑-]?[ou])?[ ‐‑-]al(?:ai|ay|ei)kum|peace be upon you))(?=$|[ .!,])/iu,
@@ -215,6 +224,23 @@ function need(c,text,lang,omitSubject=false){
  }
  return false
 }
+// Request questions require a proposed first-person need and the same
+// object in both languages. A question must never invert an explicit subject.
+function request(c,s,lang){
+ if(!c.intent||!c.ids.includes('need')||c.ids.length!==2)return false
+ const id=c.ids.find(id=>id!=='need')
+ if(!objects[id])return false
+ const [en,ur]=objects[id]
+ if(!lang){
+  const q=s.toLowerCase().replace(/ +/g,' ')
+  if(id==='help'&&/^(can|could) you (please )?help me\?$/.test(q))return true
+  const m=q.match(/^(?:can|may|could) i (?:please )?(?:have|get) (.+?)(?:,? please)?\?$/)
+  return !!m&&(m[1]===en||(['water','shampoo','help'].includes(id)&&m[1]==='some '+en))
+ }
+ if(id==='help'&&/^کیا آپ میری مدد کر سکت[ےی] ہیں؟$/u.test(s))return true
+ const agree=['bicycle','umbrella','help'].includes(id)?'سکتی':id==='sunglasses'?'سکتے':'سکتا'
+ return s==='کیا مجھے '+ur+' مل '+agree+(agree==='سکتے'?' ہیں؟':' ہے؟')
+}
 function grounded(c,s,lang){
  const text=stem(s).trim()
  if(c.items){
@@ -231,10 +257,19 @@ function grounded(c,s,lang){
  }
  if(c.joined){
   const [a,b]=c.joined
-  const pieces=text.split(lang?/،? اور /u:/,? and /u)
+  // A single evidence group may contain two complete predicates with very
+  // different punctuation in the two languages. Never accept bare labels.
+  const pieces=text.split(lang?/،? اور |[۔!؛;.,،] +|(?<=؟) +/u:/,? and |[.!;,] +|(?<=\?) +/u)
   if(pieces.length!==2)return false
-  let [left,right]=pieces
-  if(grounded(a,left,lang)&&need(b,right,lang,true))return true
+  const [left,right]=pieces
+  const coordinated=lang?text.includes(' اور '):text.includes(' and ')
+  const assistance=(part,omit=false)=>c.assistance&&request(b,part,lang)||need(b,part,lang,omit)||c.assistance&&!lang&&
+   /^(i )?(?:need|require|could use) (?:some )?(?:help|assistance)$/.test(part)&&(omit||part.startsWith('i '))
+  if(grounded(a,left,lang)&&assistance(right,coordinated))return true
+  if(assistance(left)&&grounded(a,right,lang))return true
+  if(c.assistance&&coordinated&&assistance(left)&&
+     (lang?['بھوک لگی ہے','بھوک لگ رہی ہے'].includes(right):['am hungry','feel hungry'].includes(right)))return true
+  if(!coordinated)return false
   if(!a.ids.includes('need'))return false
   // Parallel objects share the English verb or the Urdu final predicate.
   if(lang){
@@ -244,10 +279,27 @@ function grounded(c,s,lang){
   const verb=left.match(/^(?:i|we|you) (need|require) /)
   return !!verb&&need(a,left,lang)&&need(b,verb[1]+' '+right,lang,true)
  }
- if(c.ids.length>1&&c.ids.includes('need'))return need(c,text,lang)
+ if(c.ids.length>1&&c.ids.includes('need'))return need(c,text,lang)||request(c,text,lang)
  return variants(c).some(pair=>stem(pair[lang])===text)
 }
 function decode(plan,en,ur){
+ // A standalone topic list can follow the main thought. Move only intact
+ // evidence spans, keeping attention with its predicate and polarity fixed.
+ const original=decodeOrder(plan,en,ur)
+ if(original.sentences)return original
+ const spoken=[]
+ for(let i=0;i<plan.length;i++){
+  const next=i+(plan[i+1]?.ids[0]==='excuseme'?2:1)
+  if(plan[i].items&&plan[next]?.joined){
+   spoken.push(...plan.slice(i+1,next+1),plan[i])
+   i=next
+  }else spoken.push(plan[i])
+ }
+ if(spoken.every((c,i)=>c===plan[i]))return original
+ const reordered=decodeOrder(spoken,en,ur)
+ return reordered.sentences?reordered:original
+}
+function decodeOrder(plan,en,ur){
  const n=greetingCount(plan)
  const sentences=[]
  if(n){
@@ -262,7 +314,7 @@ function decode(plan,en,ur){
   ur=b.rest
  }
  // A comma before a coordinating conjunction belongs to its predicate.
- const split=s=>s.trim().split(/(?<=[.!۔;؛]) *|(?<=[,،])(?! *(?:and |اور )) */u).map(s=>s.trim()).filter(Boolean)
+ const split=s=>s.trim().split(/(?<=[.!?؟۔;؛]) *|(?<=[,،])(?! *(?:and |اور )) */u).map(s=>s.trim()).filter(Boolean)
  function align(text,lang){
   const parts=split(text),spans=[]
   let start=0
@@ -272,6 +324,7 @@ function decode(plan,en,ur){
    if(c.items){
     while(end<parts.length&&end-start<c.items.length&&!grounded(c,parts.slice(start,end).join(' '),lang))end++
    }
+   if(c.joined&&end<parts.length&&!grounded(c,parts[start],lang))end++
    spans.push(parts.slice(start,end).join(' '))
    start=end
   }
@@ -285,6 +338,7 @@ function decode(plan,en,ur){
   if(pair.some(s=>/[,،;؛]$/.test(s))&&i===plan.length-1)return {reason:'comma'}
   if(pair.some(s=>/[,،]$/.test(s))&&!greeting(c.ids[0])&&!greeting(plan[i+1].ids[0])&&
      !(c.ids.length===1&&plan[i+1].ids.length===1&&objects[c.ids[0]]&&objects[plan[i+1].ids[0]]))return {reason:'comma'}
+  if(pair[0].includes('?')!==pair[1].includes('؟'))return {reason:'intent'}
   if(!pair.every((s,lang)=>grounded(c,s,lang))){
    return {reason:c.ids.includes('donttouch')?'negation':c.intent||c.ids.includes('need')?'intent':'content'}
   }
@@ -292,35 +346,55 @@ function decode(plan,en,ur){
  }
  return {sentences}
 }
+// A provider supplies only the two texts. Bind them to the same locally
+// derived meaning before constructing any public evidence references.
 export function assess(c,proof,plans){
- if(!shape(c,fields)||!shape(c.clarification,['required','options']))return {reason:'schema'}
- if(!same(c.signIds,proof.signIds))return {reason:'sign_ids'}
- if(!same(c.evidenceIds,proof.evidenceIds))return {reason:'evidence_ids'}
- if(c.clarification.required!==proof.clarification.required||!same(c.clarification.options,proof.clarification.options))return {reason:'intent'}
- if(!Array.isArray(c.groups)||!c.groups.every(Array.isArray)||!same(c.groups.flat(),proof.signIds))return {reason:'sign_ids'}
- const plan=plans.find(p=>same(groups(p),c.groups))||plans.find(p=>matchesGroups(p,c.groups))
- if(!plan)return {reason:'grouping'}
- const issue=textIssue(c.en,0,c.signIds.length)||textIssue(c.ur,1,c.signIds.length)
+ if(!shape(c,fields))return {reason:'schema'}
+ const issue=textIssue(c.en,0,proof.signIds.length)||textIssue(c.ur,1,proof.signIds.length)
  if(issue)return {reason:issue}
- const {sentences,reason}=decode(plan,c.en,c.ur)
+ let reason
+ for(const [rank,plan] of plans.entries()){
+  const match=bind(c,proof,plan,rank)
+  if(match.value)return match
+  reason??=match.reason
+ }
+ return {reason:reason||'grouping'}
+}
+function bind(c,proof,plan,rank){
+ if(forkAt(proof.signIds)>=0&&!plan.some(g=>g.intent)&&proof.clarification.required)return {reason:'intent'}
+ const {scope,spoken}=partition(plan)
+ if(scope.unresolved.length&&!proof.clarification.required)return {reason:'intent'}
+ // A fully grounded neutral enumeration is also safe if every object is
+ // present in both texts. Never accept a partial list or an attached verb.
+ let spokenIds=spoken.flatMap(group=>group.ids)
+ let decoded=decode(spoken,c.en,c.ur)
+ if(!decoded.sentences&&scope.unresolved.length&&forkAt(proof.signIds)<0){
+  decoded=decode(plan,c.en,c.ur)
+  spokenIds=proof.signIds
+ }
+ const {sentences,reason}=decoded
  if(!sentences)return {reason}
+ // Confirm the exact projected sequence also passes the unchanged speech gate.
+ if(scope.unresolved.length&&!approvedReading(spokenIds,true,sentences))return {reason:'grouping'}
  // Derive occurrence references and review flags here, never trust model annotations.
  let offset=0
- const groupEvidence=c.groups.map(group=>group.map(()=>proof.evidenceIds[offset++]))
+ const groupEvidence=groups(plan).map(group=>group.map(()=>proof.evidenceIds[offset++]))
  const review={
   merged:plan.some(c=>c.merged),assistance:plan.some(c=>c.assistance),
   list:plan.some(c=>c.items),personal:plan.some(c=>c.intent)
  }
- return {rank:plans.indexOf(plan),key:JSON.stringify([groups(plan),acts(plan)]),value:{...render(sentences,'verified'),sentences,parts:sentences,groups:c.groups,groupEvidence,review,...proof}}
+ const key=JSON.stringify([plan.flatMap(g=>g.joined&&!g.assistance?g.joined.map(part=>part.ids):[g.ids]),scope])
+ return {rank,key,value:{...render(sentences,'verified'),sentences,parts:sentences,groups:groups(plan),groupEvidence,review,scope,spokenIds,...proof}}
 }
+const wording=value=>[value.en,value.ur].map(s=>s.toLowerCase().replace(/[\p{P}\s]/gu,'')).join('|')
 export function checkedChoices(candidates,proof,plans){
- const keys=new Set(),values=[],reasons=[]
+ const keys=new Set(),texts=new Set(),values=[],reasons=[]
  if(!Array.isArray(candidates)||!candidates.length||candidates.length>3)return {values,reasons:['schema']}
  for(const c of candidates){
   const {key,value,reason,rank}=assess(c,proof,plans)
   if(reason)reasons.push(reason)
-  else if(keys.has(key))reasons.push('duplicate')
-  else {keys.add(key);values.push({rank,value})}
+  else if(keys.has(key)||texts.has(wording(value)))reasons.push('duplicate')
+  else {keys.add(key);texts.add(wording(value));values.push({rank,value})}
  }
  // An abridged opening cannot be the only option.
  if(values.length&&values.every(x=>x.value.review.merged))return {values:[],reasons:[...reasons,'repetition']}
@@ -338,21 +412,25 @@ export function approvedReading(ids,personal,sentences){
 // Only accept proposals whose wording, grouping and evidence still match these signs.
 export function verifyResponse(result,ids,required,allowMock=false){
  const proof=evidence(ids,required)
- if(!result||result.action!==(required?'clarify':'compose')||result.prepareSpeech!==!required||
+ if(!result||result.action!==(required?'clarify':'compose')||result.prepareSpeech!==(result.source!=='local'&&!required)||
     !Array.isArray(result.alternatives)||result.alternatives.length>2)return false
  const candidates=[result,...result.alternatives]
  if(result.source==='local'){
-  const local=dictionary(ids,required,required)
+  const local=recognized(ids,required)
   return candidates.length===1&&!!result.problem&&Object.keys(local).every(k=>same(local[k],result[k]))
  }
  if((result.source!=='groq'&&!(allowMock&&result.source==='mock'))||result.problem)return false
- const plans=readings(ids,required),keys=new Set()
+ const plans=readings(ids,required),keys=new Set(),texts=new Set()
  for(const item of candidates){
   if(!item||item.source!==result.source||item.problem)return false
   const {key,value}=assess(Object.fromEntries(fields.map(k=>[k,item[k]])),proof,plans)
   if(!value||keys.has(key)||!same(value.sentences,item.sentences)||!same(value.parts,item.parts)||item.en!==value.en||item.ur!==value.ur)return false
-  if(!same(item.groupEvidence,value.groupEvidence)||!same(item.review,value.review))return false
+  if(!same(item.groups,value.groups)||!same(item.signIds,proof.signIds)||
+     !same(item.evidenceIds,proof.evidenceIds)||!same(item.clarification,proof.clarification)||
+     !same(item.groupEvidence,value.groupEvidence)||!same(item.review,value.review)||
+     !same(item.scope,value.scope)||!same(item.spokenIds,value.spokenIds)||texts.has(wording(value)))return false
   keys.add(key)
+  texts.add(wording(value))
  }
  return candidates.some(item=>!item.review.merged)
 }

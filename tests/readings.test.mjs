@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {compose} from '../netlify/functions/compose.mjs'
 import {needsClarification} from '../src/lexicon.mjs'
-import {approvedReading,verifyResponse} from '../src/readings.mjs'
+import {approvedReading,verifyResponse,readings} from '../src/readings.mjs'
 import {singleFlight} from '../netlify/providers.mjs'
 
 const ambiguous=['water','need','bicycle','help']
@@ -11,9 +11,12 @@ const mock=(ids,send)=>compose(ids,false,'plain','mock',send,true,needsClarifica
 function replies(change=x=>x){
  return async(_,init)=>{
   const request=JSON.parse(init.body)
-  const {proof,readings}=JSON.parse(request.messages[1].content)
+  const {sequence}=JSON.parse(request.messages[1].content)
   assert.equal(request.response_format.json_schema.strict,true)
-  const list=readings.map(({groups,forms})=>({...proof,groups,en:forms.map(f=>f[0]).join(' '),ur:forms.map(f=>f[1]).join(' ')}))
+  const list=readings(sequence,needsClarification(sequence)).map(plan=>{
+   const parts=plan.some(c=>c.intent)&&sequence.join()===ambiguous.join()?plan.filter(c=>c.intent):plan
+   return {en:parts.map(c=>c.forms[0][0]).join(' '),ur:parts.map(c=>c.forms[0][1]).join(' ')}
+  })
   return Response.json({choices:[{message:{content:JSON.stringify({candidates:change(list)})}}]})
  }
 }
@@ -24,24 +27,26 @@ test('overlapping Need yields grounded choices with separate Help, no auto-confi
  assert.equal(r.source,'mock')
  assert.equal(r.state,'clarification')
  assert.equal(r.prepareSpeech,false)
- assert.equal(r.en,'I need water. Bicycle. Help.')
- assert.equal(r.alternatives[0].en,'Water. I need a bicycle. Help.')
- assert.equal(r.alternatives[1].ur,'پانی۔ ضرورت۔ سائیکل۔ مدد۔')
- for(const item of [r,...r.alternatives])assert(approvedReading(ambiguous,true,item.sentences))
+ assert.equal(r.en,'I need water.')
+ assert.equal(r.alternatives[0].en,'I need a bicycle.')
+ assert.equal(r.alternatives.length,1)
+ assert.deepEqual(r.scope.unresolved,['e3','e4'])
+ assert.deepEqual(r.alternatives[0].scope.unresolved,['e1','e4'])
+ for(const item of [r,...r.alternatives])assert(approvedReading(item.spokenIds,true,item.sentences))
  assert(verifyResponse(r,ambiguous,true,true))
  assert(!verifyResponse(r,ambiguous,true))
  assert(!verifyResponse({...r,alternatives:[{...r.alternatives[0],ur:'فوراً پانی'}]},ambiguous,true,true))
  const only=await mock(ambiguous,replies(list=>list.slice(1,2)))
  assert(only.clarification.required&&!only.prepareSpeech)
 })
-test('forced dictionary fallback preserves every neutral fragment in both languages',async()=>{
+test('recognized-sign fallback preserves every neutral fragment in both languages',async()=>{
  const r=await mock(ambiguous,replies(()=>[]))
- assert.equal(r.en,'Water. Need. Bicycle. Help.')
- assert.equal(r.ur,'پانی۔ ضرورت۔ سائیکل۔ مدد۔')
+ assert.equal(r.en,'Water Need Bicycle Help')
+ assert.equal(r.ur,'پانی ضرورت سائیکل مدد')
  assert.equal(r.problem,'grounding')
  assert.equal(r.source,'local')
  assert(verifyResponse(r,ambiguous,true))
- assert.equal((await mock(['door','need','water'],replies(()=>[]))).en,'Door. Need. Water.')
+ assert.equal((await mock(['door','need','water'],replies(()=>[]))).en,'Door Need Water')
 })
 test('greeting prefix preserves Need, order and valid inflections',async()=>{
  for(const [ids,en,ur] of [
@@ -65,8 +70,8 @@ test('distinctness follows meaning and order, not wording, and each candidate is
  assert.deepEqual(r.reasons,['schema','duplicate'])
  assert.equal(r.alternatives.length,0)
  const joined=await mock(['we','hungry','we','need','water'],replies())
- assert.equal(joined.alternatives.length,1)
- assert.equal(joined.alternatives[0].groups.length,2)
+ assert.equal(joined.alternatives.length,0)
+ assert.deepEqual(joined.reasons,['duplicate'])
 })
 test('reject unsupported bilingual readings and report only bounded reason codes',async()=>{
  for(const [ids,override,reason] of [
@@ -80,10 +85,10 @@ test('reject unsupported bilingual readings and report only bounded reason codes
   [['donttouch'],{en:'Touch.'},'negation'],
   [['we','need','water'],{ur:'آپ کو پانی کی ضرورت ہے۔'},'intent'],
   [['need','doctor'],{en:'I needed a doctor yesterday.'},'intent'],
-  [ambiguous,{groups:[ambiguous]},'grouping'],
-  [ambiguous,{evidenceIds:['e1','e1','e3','e4']},'evidence_ids'],
-  [welcome,{signIds:welcome.slice(1)},'sign_ids'],
-  [welcome,{clarification:{required:false,options:[]}},'intent'],
+  [ambiguous,{groups:[ambiguous]},'schema'],
+  [ambiguous,{evidenceIds:['e1','e1','e3','e4']},'schema'],
+  [welcome,{signIds:welcome.slice(1)},'schema'],
+  [welcome,{clarification:{required:false,options:[]}},'schema'],
   [welcome,{ur:'English'},'script'],
   [welcome,{en:'A'.repeat(400)},'length'],
   [welcome,{source:'groq'},'schema']
@@ -144,7 +149,7 @@ test('bilingual openings preserve the specific greeting, with flexible punctuati
 })
 test('greeting punctuation and grouping cannot create new interpretations',async()=>{
  const ids=['hello',peace,'need','doctor']
- const r=await mock(ids,replies(([a])=>[a,{...a,groups:[ids.slice(0,2),ids.slice(2)],en:'Assalam-o-Alaikum, I need a doctor.',ur:'السلام علیکم، مجھے ڈاکٹر درکار ہے۔'}]))
+ const r=await mock(ids,replies(([a])=>[a,{...a,en:'Assalam-o-Alaikum, I need a doctor.',ur:'السلام علیکم، مجھے ڈاکٹر درکار ہے۔'}]))
  assert.deepEqual(r.reasons,['duplicate'])
  assert.deepEqual(r.alternatives,[])
 })

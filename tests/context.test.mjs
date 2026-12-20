@@ -11,7 +11,7 @@ async function simulate(ids,examples){
   const input=JSON.parse(request.messages[1].content)
   bodies.push(input)
   const candidates=examples.map(([en,ur,index=0,extra={}])=>({
-   ...input.proof,groups:input.readings[index].groups,en,ur,...extra
+   en,ur,...extra
   }))
   return Response.json({choices:[{message:{content:JSON.stringify({candidates})}}]})
  }
@@ -21,11 +21,11 @@ async function simulate(ids,examples){
   assert.equal(bodies.length,1)
   assert(!verifyResponse(r,ids,required))
   for(const item of [r,...r.alternatives]){
-   assert.deepEqual(item.groupEvidence.flat(),bodies[0].proof.evidenceIds)
+   assert.deepEqual(item.groupEvidence.flat(),ids.map((_,i)=>'e'+(i+1)))
    assert(approvedReading(ids,required,item.sentences))
   }
  }else{
-  assert.equal(bodies.length,2)
+  assert.equal(bodies.length,ids.includes('hungry')&&ids.includes('help')?1:2)
   assert.equal(r.problem,'grounding')
  }
  return {r,input:bodies[0]}
@@ -47,9 +47,9 @@ test('a bilingual suggestion preserves every occurrence and labels inferred help
  assert.equal(r.alternatives.length,1)
  assert(r.alternatives[0].review.merged)
  assert.deepEqual(r.groupEvidence[3],['e4','e5','e6'])
- assert.equal(input.context[1].definitions[0],'e1')
- assert.equal(input.context[5].definitions[0],'e4')
- assert(input.readings.every(c=>c.forms.length===0))
+ assert.deepEqual(input.sequence,sequence)
+ assert.equal(Object.keys(input.meanings).length,new Set(sequence).size)
+ assert.equal(input.proof,undefined)
  for(const change of [{review:{...r.review,assistance:false}},{groupEvidence:[['e1']]}]){
   assert(!verifyResponse({...r,...change},sequence,true,true))
  }
@@ -99,6 +99,6 @@ test('inference cannot move a negation, change a subject, invent a need or hide 
 test('a mixed batch retains only grounded alternatives and never manufactures provenance',async()=>{
  const {r}=await simulate(sequence,[retained,[...retained,0,{source:'groq'}],[...retained,0,{evidenceIds:['e1']}]])
  assert.equal(r.source,'mock')
- assert.deepEqual(r.reasons,['schema','evidence_ids'])
+ assert.deepEqual(r.reasons,['schema','schema'])
  assert.equal(r.alternatives.length,0)
 })

@@ -4,18 +4,16 @@ import handler,{compose,retrieve} from '../netlify/functions/compose.mjs'
 import {needsClarification} from '../src/lexicon.mjs'
 const key='mock'
 const reply=(clauses,action='compose')=>async(_,init)=>{
- const {proof,readings}=JSON.parse(JSON.parse(init.body).messages[1].content)
- const {groups}=readings.find(r=>r.groups.length===clauses.length)||readings[0]
- const candidate={...proof,groups,en:clauses.map(c=>c.en).join(' '),ur:clauses.map(c=>c.ur).join(' ')}
+ const candidate={en:clauses.map(c=>c.en).join(' '),ur:clauses.map(c=>c.ur).join(' ')}
  if(clauses.some(c=>c.evidence))candidate.evidenceIds=clauses.flatMap(c=>c.evidence)
  for(const {en,ur,evidence,...extra} of clauses)Object.assign(candidate,extra)
- if(action!=='clarify')candidate.clarification={required:false,options:[]}
+ if(action==='skip')candidate.clarification={required:false,options:[]}
  return Response.json({choices:[{message:{content:JSON.stringify({candidates:[candidate]})}}]})
 }
 test('unresolved readings cannot arm speech even if provider tries to skip review',async()=>{
  const pair=[{en:'I need help.',ur:'مجھے مدد کی ضرورت ہے۔'}]
  for(const valid of [true,false]){
-  const r=await compose(['need','help'],false,'plain',key,valid?reply(pair,'clarify',false):reply(pair),true,true)
+  const r=await compose(['need','help'],false,'plain',key,valid?reply(pair,'clarify',false):reply(pair,'skip'),true,true)
   assert.equal(r.source,valid?'mock':'local')
   assert.equal(r.action,'clarify')
   assert.equal(r.prepareSpeech,false)
@@ -39,35 +37,32 @@ test('Water then Need requires signer approval and never replaces an explicit su
  const suggestion=await request()
  assert.equal(suggestion.action,'clarify')
  assert.equal(suggestion.prepareSpeech,false)
- assert.equal(suggestion.en,'I need water.')
- assert.equal((await request(false)).en,'Water. Need.')
+ assert.equal(suggestion.en,'Water Need')
+ assert.equal((await request(false)).en,'Water Need')
  const confirmed=await request(true)
- assert.equal(confirmed.prepareSpeech,true)
- assert.equal(confirmed.ur,'مجھے پانی کی ضرورت ہے۔')
+ assert.equal(confirmed.prepareSpeech,false)
+ assert.equal(confirmed.ur,'پانی ضرورت')
  assert(retrieve(['you','water','need'],true).every(c=>!c.intent))
 })
-test('Groq receives the ordered retrieved definitions, PSL links and bilingual choices',async()=>{
+test('Groq receives only relevant deduplicated senses, while verified PSL sources remain local',async()=>{
  let body
  const inspect=async(_url,request)=>{
   body=JSON.parse(JSON.parse(request.body).messages[1].content)
   return new Response('',{status:503})
  }
  await compose(example,true,'plain',key,inspect)
- assert.equal(body.intent,'confirmed')
- assert.deepEqual(body.context.map(c=>c.ids),[['hello'],['need','help']])
- for(const clause of body.context){
-  assert.equal(clause.definitions.length,clause.ids.length)
-  assert(clause.definitions.every(d=>d?.trim()))
-  assert.equal(clause.sources.length,clause.ids.length)
+ assert.deepEqual(body.sequence,example)
+ for(const clause of retrieve(example,true)){
   assert(clause.sources.every(link=>link.startsWith('https://psl.org.pk/dictionary/')))
-  assert(clause.forms.length&&clause.forms.every(([en,ur])=>en&&ur))
+  for(const id of clause.ids)assert(body.meanings[id].every(Boolean))
  }
- assert(body.context[1].forms.some(([en,ur])=>en==='I need help.'&&ur==='مجھے مدد کی ضرورت ہے۔'))
+ assert.deepEqual(body.hints,[[[2,3],'propose personal need']])
+ assert(retrieve(example,true)[1].forms.some(([en,ur])=>en==='I need help.'&&ur==='مجھے مدد کی ضرورت ہے۔'))
 })
 test('speaker must opt in to a first person subject',async()=>{
  const result=await compose(example,false,'plain',null)
- assert.equal(result.en,'Hello! Need. Help.')
- assert.equal(result.ur,'ہیلو! ضرورت۔ مدد۔')
+ assert.equal(result.en,'Hello Need Help')
+ assert.equal(result.ur,'ہیلو ضرورت مدد')
  assert.equal(result.source,'local')
 })
 test('ordered retrieval preserves repeated and incomplete signs',()=>{
@@ -85,7 +80,7 @@ for(const [issue,clauses] of Object.entries({
 })){
  test('reject '+issue,async()=>{
   const out=await compose(example,true,'plain',key,reply(clauses))
-  assert.equal(out.source,'local');assert.equal(out.en,'Hello! I need help.')
+  assert.equal(out.source,'local');assert.equal(out.en,'Hello Need Help')
  })
 }
 test('errors preserve literal output',async()=>{
@@ -101,12 +96,12 @@ test('only supported IDs and bounded inputs',async()=>{
 test('a novel bilingual coordination is accepted only with full semantic coverage',async()=>{
  const ids=['we','hungry','we','need','water']
  const en='We are hungry and need water.',ur='ہمیں بھوک لگی ہے اور پانی کی ضرورت ہے۔'
- const r=await compose(ids,false,'plain',key,reply([{en,ur,evidence:['e1','e2','e3','e4','e5']}]),true)
+ const r=await compose(ids,false,'plain',key,reply([{en,ur}]),true)
  assert.equal(r.source,'mock')
  assert.equal(r.groups[0].length,5)
  assert.equal(r.sentences.length,1)
  for(const invalid of [{en,ur:'مجھے پانی کی ضرورت ہے۔'},{en:'We urgently need water.',ur}]){
-  assert.equal((await compose(ids,false,'plain',key,reply([{...invalid,evidence:['e1','e2','e3','e4','e5']}]))).source,'local')
+  assert.equal((await compose(ids,false,'plain',key,reply([{...invalid}]))).source,'local')
  }
 })
 test('long messages keep all repetitions through fallback',async()=>{
@@ -179,5 +174,5 @@ test('a grounded prohibition survives in both languages and a changed subject is
  const changed=await compose(['you','need','water'],false,'plain',key,reply([{en:'We need water.',ur:'ہمیں پانی کی ضرورت ہے۔'}]),true)
  assert.equal(changed.source,'local')
  assert.equal(changed.problem,'grounding')
- assert.equal(changed.en,'You need water.')
+ assert.equal(changed.en,'You Need Water')
 })

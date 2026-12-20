@@ -1,19 +1,58 @@
 import {findSign,needsClarification,retrieve,forkAt} from '../../src/lexicon.mjs'
 import {limit} from '../../src/grammar.mjs'
-import {readings,evidence,describe,checkedChoices,dictionary} from '../../src/readings.mjs'
+import {readings,evidence,describe,checkedChoices,recognized} from '../../src/readings.mjs'
 import {singleFlight,failure,headers,validKey,allowed,exact,readJSON,boundedBytes,metrics} from '../providers.mjs'
 export {retrieve}
 const once=singleFlight(3,'busy')
 const string={type:'string'}
 const array=items=>({type:'array',items})
 const object=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false})
-const schema=object({candidates:array(object({
- en:string,ur:string,groups:array(array(string)),signIds:array(string),evidenceIds:array(string),
- clarification:object({required:{type:'boolean'},options:array(string)})
-}))})
-const instruction=`Interpret the whole PSL message in idiomatic English and Urdu. Groups map evidence, not word order. Use natural word order, articles and conjunctions in each language. Coordinate compatible meanings with and / اور. List loose objects without inventing a verb. Keep unrelated clauses separate. A greeting may introduce a clause with a comma. Preserve subject, negation, repetitions and distinct greetings. Only propose implicit personal intent or commands where licensed. Never invent facts, relationships, urgency or emotion. Give the best reading, plus distinct alternatives only when useful (max 3). Always offer a reading retaining every repetition before proposing one opening. Copy groups exactly from each chosen reading and signIds, evidenceIds and clarification from proof. No explanations.`
-const repair=' Return the first reading only. Check all meanings in both languages. Keep lists and coordinated predicates together. Previous validation codes: '
-function parse(body,proof,plans){
+const schema=object({candidates:array(object({en:string,ur:string}))})
+const instruction=`Speak as the signer, never reply to them. Interpret the whole PSL sequence. Compose what they might say in concise conversational English and natural Pakistani Urdu. Both texts must convey the same speech acts, subjects and polarity. Combine related thoughts, reorder naturally and use polite questions for requests when appropriate. Preserve distinct greetings and repetitions in the first version. Never invent facts, ownership, relationships, urgency or emotions.
+Hints refer to sequence positions starting at 1. Proposals need signer confirmation. Leave review-only items entirely out of both texts. The app asks about them separately. A bare object never implies possession or a request. Keep the opening before the main thought. Join compatible states and needs with and / اور.
+Examples of intent, only when supported:
+tissue + need → Could I have a tissue? / کیا مجھے ٹشو پیپر مل سکتا ہے؟
+we + hungry + we + need + water → We're hungry and need water. / ہمیں بھوک لگی ہے اور پانی چاہیے۔
+Return one strong version. Add alternatives only for a different supported meaning or a genuinely optional shorter greeting, up to three. No paraphrase variants or explanations.`
+const repair=' Correct both languages once. Preserve every supported meaning. Validation: '
+
+// Retrieve each lexical sense once. Occurrences stay in capture order even
+// when the corresponding words move, merge or stay in the review strip.
+function contextFor(ids,plans,tone){
+ const meanings=Object.fromEntries([...new Set(ids)].map(id=>{
+  const sign=findSign(id)
+  return [id,[sign.name,sign.ur,sign.meaning.split('. ')[0]]]
+ }))
+ const primary=describe(plans[0])
+ const hints=[]
+ let offset=0
+ for(const [i,group] of plans[0].entries()){
+  const positions=group.ids.map(()=>++offset)
+  const act=primary.acts[i]
+  if(act==='review only')hints.push([positions,'review only'])
+  else if(group.assistance)hints.push([positions,'propose first-person hunger and asking for help together'])
+  else if(group.joined)hints.push([positions,'coordinate shared subject'])
+  else if(group.intent)hints.push([positions,group.ids.includes('bring')?'propose bring request':group.ids.includes('need')?'propose personal need':'propose first-person state'])
+  else if(group.ids.length>1||group.kind)hints.push([positions,act])
+ }
+ const fork=forkAt(ids)
+ if(fork>=0){
+  hints.length=0
+  for(const plan of plans){
+   let n=0
+   for(const group of plan){
+    if(group.intent)hints.push([group.ids.map((_,i)=>n+i+1),'possible personal need, choose one binding per version and leave unrelated items for review'])
+    n+=group.ids.length
+   }
+  }
+ }
+ if(plans.some(p=>p.some(g=>g.merged)))hints.push('Optional alternative may say a repeated greeting once.')
+ return {tone,sequence:ids,meanings,hints}
+}
+function parse(body,proof,plans,trusted){
+ const finish=body?.choices?.[0]?.finish_reason
+ if(finish==='length')return {problem:'truncated'}
+ if((trusted||finish!==undefined)&&finish!=='stop')return {problem:'malformed'}
  const text=body?.choices?.[0]?.message?.content
  if(typeof text!=='string'||!text.length||text.length>24000)return {problem:'malformed'}
  let obj
@@ -30,43 +69,29 @@ async function run(ids,personal,tone,key,transport,includeParts,clarify,monitor)
  function message(result){
   const generated=!!result.values?.length
   const source=generated?(trusted?'groq':'mock'):'local'
-  const choices=generated?result.values.map(v=>({...v,source})):[dictionary(ids,useIntent,required)]
+  const choices=generated?result.values.map(v=>({...v,source})):[recognized(ids,required)]
   const [main,...alternatives]=choices
   if(!includeParts)return {en:main.en,ur:main.ur,source}
-  return {...main,alternatives,action:required?'clarify':'compose',prepareSpeech:!required,
+  return {...main,alternatives,action:required?'clarify':'compose',prepareSpeech:generated&&!required,
    state:generated?(required?'clarification':'valid'):result.problem==='grounding'?'validation':'provider',
    ...(result.problem?{problem:result.problem}:{}),...(result.retry?{retry:result.retry}:{}),
    ...(result.reasons?.length?{reasons:result.reasons}:{})}
  }
  if(!validKey(key))return message({problem:'credentials'})
  async function generate(){
-  const seen=new Map()
-  const context=retrieve(ids,useIntent).map(c=>{
-   const definitions=[],sources=[],forms=[]
-   for(const id of c.ids){
-    const ref=seen.get(id)
-    if(ref){definitions.push(ref);sources.push(ref);continue}
-    const sign=findSign(id)
-    seen.set(id,proof.evidenceIds[ids.indexOf(id)])
-    definitions.push(sign.meaning);sources.push(sign.url)
-    if(contextual)forms.push([sign.name,sign.ur])
-   }
-   return {ids:c.ids,definitions,sources,forms:contextual?forms:c.forms}
-  })
-  const input={tone,intent:required?'unresolved':personal?'confirmed':'literal',proof,
-   competingAttachments:forkAt(ids)>=0||contextual&&plans.length>1,context,
-   readings:plans.map(plan=>{
-    const info=describe(plan)
-    info.forms=contextual?[]:info.forms.map(pair=>pair.map((s,i)=>/[.!۔]$/.test(s)?s:s+(i?'۔':'.')))
-    return info
-   })}
+  const interpret=plans[0].some(group=>group.assistance)
+  const offered=interpret?plans.filter(plan=>plan.some(group=>group.assistance)):plans
+  const input=contextFor(ids,offered,tone)
   const signal=AbortSignal.timeout(11000)
   const reasons=[]
-  for(let attempt=0;attempt<2;attempt++){
+  // A single bounded correction is allowed only after validation failure.
+  const cap=ids.length>12?5120:4096
+  let remaining=trusted?0:Infinity
+  for(let attempt=0;attempt<(interpret||monitor?.repair===false?1:2);attempt++){
    if(signal.aborted)return {problem:'timeout',reasons}
    if(monitor&&!monitor.reserve(attempt))return {problem:'budget',reasons}
    const init={method:'POST',headers:{Authorization:'Bearer '+key.trim(),'Content-Type':'application/json'},redirect:'error',signal,
-    body:JSON.stringify({model:'openai/gpt-oss-20b',reasoning_effort:'low',max_completion_tokens:Math.min(4096,780+74*ids.length*(attempt?1:plans.length)),temperature:0.1,
+    body:JSON.stringify({model:'openai/gpt-oss-120b',reasoning_effort:'medium',max_completion_tokens:cap,temperature:0.1,
      messages:[{role:'system',content:instruction+(attempt?repair+reasons.join(', '):'')},{role:'user',content:JSON.stringify(input)}],
      response_format:{type:'json_schema',json_schema:{name:'bilingual',strict:true,schema}}
     })}
@@ -78,6 +103,9 @@ async function run(ids,personal,tone,key,transport,includeParts,clarify,monitor)
      const issue=await failure(response,true)
      return {...issue,reasons}
     }
+    const quota=response.headers.get('x-ratelimit-remaining-tokens')
+    if(quota!==null)remaining=Number(quota)
+    if(trusted&&!(Number(response.headers.get('x-ratelimit-remaining-requests'))>0))remaining=0
     bytes=await boundedBytes(response,65536)
     body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
    }catch(e){
@@ -87,10 +115,11 @@ async function run(ids,personal,tone,key,transport,includeParts,clarify,monitor)
    }finally{
     if(response)monitor?.record(metrics('groq',start,init,response,bytes?.length??(Number(response.headers.get('content-length'))||undefined),body?.usage))
    }
-   const result=parse(body,proof,plans)
+   const result=parse(body,proof,offered,trusted)
    if(result.problem)return {problem:result.problem,reasons}
    reasons.push(...result.reasons)
    if(result.values.length)return {values:result.values,reasons}
+   if(!(remaining>=cap+(body.usage?.prompt_tokens??0)+64))break
   }
   return {problem:'grounding',reasons}
  }
@@ -104,7 +133,7 @@ export function compose(ids,personal,tone,key,send=()=>Promise.reject(),includeP
 export function production(data,key,monitor){
  const {ids,personal=false,tone='plain'}=data
  const ambiguous=needsClarification(ids)
- return run(ids,personal&&ambiguous,tone,key,undefined,true,ambiguous&&data.personal===undefined,monitor)
+ return run(ids,personal&&ambiguous,tone,key,undefined,true,ambiguous,monitor)
 }
 export default async function handler(req){
  const reject=status=>new Response(null,{status,headers:headers()})
