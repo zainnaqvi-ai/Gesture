@@ -1,8 +1,8 @@
-# Gesture V1.0.7
+# Gesture
 
-**Turn Pakistan Sign Language signs into messages you can review, read and play aloud in English or Urdu.**
+Gesture helps Pakistan Sign Language (PSL) signers communicate short messages with people who do not know PSL. Sign one word at a time, review the recognized signs, then choose what to show or play aloud in English or Urdu.
 
-Gesture covers 40 selected PSL signs. Mobile recognition is under supervised evaluation. The signer can correct the sequence, consider a suggested interpretation and decide what to share. This supervised pilot was built for the Pak Angels Generative & Agentic AI Cohort 12 Midterm Hackathon.
+**Sorry, sign recognition is currently available only on laptops and desktops. You can still explore PSL on mobile.**
 
 ![Gesture welcome screen with the Start Signing button and an illustrated hand showing tracked landmarks](docs/gesture.png)
 
@@ -20,13 +20,20 @@ At a reception desk, a signer and a staff member may have no shared language. Ge
 | Share | Choose English or Urdu independently for text and audio. Approve the message before playback. |
 | Adjust the interface | Use keyboard navigation, right-to-left Urdu, larger text, high contrast, reduced motion or full-screen messages. |
 
-### Testing a phone
+### Supported vocabulary
 
-Open [Gesture](https://meetgesture.netlify.app/), choose **Start Signing**, allow camera access and hold your whole hand in view. Tracking starts automatically. Lower your hands between signs. There is no setup exercise. The phone path uses MediaPipe Tasks Vision Hand Landmarker in a local worker. It checks CPU inference when the GPU produces repeated empty results. Desktop keeps the existing Holistic pipeline.
+Learn PSL includes all 40 entries. The classifier recognizes isolated signs. It cannot translate continuous conversation.
 
-For technical checks, open [debug mode](https://meetgesture.netlify.app/?debug=1). **Copy report** copies local measurements without frames, landmark coordinates, identifiers or signed text. **Recheck camera** in Settings starts a new session with permission. Add `&tracker=v106` in debug mode to compare the older Holistic default. See [S25 replay measurements and the private regression gate](FEASIBILITY.md#s25-recording-and-v107).
+<details>
+<summary>View all 40 signs in model order</summary>
 
-For private debugging, choose **Record 10 s test clip** in diagnostics. Choose **Save clip on this device** before leaving. No sound is captured. A saved file can contain faces and surroundings. Keep it out of source control. On a trusted computer with the same Gesture version, put a local copy in the ignored `.validation/` folder and run `node scripts/replay.mjs ".validation/<original filename>"` after installing dependencies and running `npm run assets`. The filename selects the tracker configuration. The script processes the recording in local Chrome and prints measurements. Playback speed, video compression and graphics drivers can change the results.
+Hello · Assalam-o-Alaikum · Help · Need · Water · Thank you · Goodbye · Excuse me · Good morning · Door · Fan · Tissue paper · Doctor · Bring · Well done · Don’t touch · We · Both · Umbrella · Bicycle · Mine · Hungry · Bed · Mobile phone · You · I have a complaint · Police car · Bridge · Sunglasses · Light bulb · Airplane · Bench · Have a good day · Absolutely · ATM · Shampoo · Shower · Also · Cupboard · Arrival
+
+</details>
+
+### How recognition works
+
+On desktop, a browser worker runs MediaPipe Holistic on camera frames. Gesture groups hand landmarks into individual signs, then summarizes hand shape, movement and presence across six time intervals. ONNX Runtime Web scores the sequence locally. Confidence and quality checks can reject uncertain signs. Lower your hands between signs and remove any incorrect labels before composing.
 
 ## System architecture
 
@@ -48,9 +55,13 @@ flowchart TD
   Play -->|Optional approved Urdu| Voice[Netlify speech function and ElevenLabs]
 ```
 
-## AI architecture
+## Generative AI Integration
 
-Recognition identifies individual signs. Generative AI supplies the grammar and conversational intent that isolated labels leave open. For example, **Water → Excuse me** can become **“Excuse me, could I have some water?”** and **“معاف کیجیے، کیا مجھے پانی مل سکتا ہے؟”**. The signer confirms the proposed request. Water on its own does not establish that intent.
+### Groq — Contextual Language Generation
+
+The server retrieves meanings and relationships from the PSL lexicon for the reviewed sign IDs. It preserves order and repetition while sharing definitions across occurrences. Groq runs GPT-OSS 120B with medium reasoning effort to propose up to three English and Urdu interpretations.
+
+For example, **Water → Excuse me** may suggest “Excuse me, could I have some water?” or “معاف کیجیے، کیا مجھے پانی مل سکتا ہے؟” The request is an inference that needs signer confirmation. The server checks coverage, subjects, objects and negation in both languages before assigning evidence. The browser checks that mapping again. If verification fails, the signer can edit the original signs and retry.
 
 ```mermaid
 flowchart TD
@@ -67,18 +78,13 @@ flowchart TD
   Check -->|No valid suggestion| Help[Return to sign review]
 ```
 
-Retrieval keeps each sign occurrence in order, including repetitions. Groq generates wording only. The server checks subjects, objects, negation and coverage before assigning evidence. An unrelated object can stay visible for clarification without becoming a claim of ownership. Switching suggestions uses no additional generation request.
+Switching between suggestions does not call Groq again.
 
-## Technology stack
+### ElevenLabs — Generative Speech Synthesis
 
-| Domain | Implementation |
-| --- | --- |
-| Interface | React, TypeScript, Vite, WebGL and Web Workers |
-| Computer vision | MediaPipe Tasks Vision on mobile, Holistic on desktop and legacy Hands for compatibility |
-| Machine learning | Temporal kernel ridge classifier with ONNX Runtime Web |
-| Retrieval and generation | PSL lexicon, contextual rules and Groq structured JSON |
-| Speech | Web Speech API, build-time eSpeak NG clips and optional ElevenLabs Sarah for Urdu |
-| Hosting | Static Vite build and Netlify Functions |
+When the signer approves a message and selects Urdu playback, the optional speech function sends the validated Urdu text to ElevenLabs. The Eleven v3 neural speech model generates audio using the Sarah voice.
+
+If cloud speech is unavailable, Gesture looks for a local Pakistani Urdu voice, then another Urdu voice. English uses local voices with David or Zira as preferences where available. Bundled eSpeak NG clips can cover matching phrases. If no suitable audio exists, the text remains available.
 
 ## Engineering evaluation
 
@@ -88,14 +94,11 @@ Retrieval keeps each sign occurrence in order, including repetitions. Groq gener
 | Supported webcam examples | 620/716 correct (86.6%), including rejections in the denominator |
 | Unsupported webcam examples | 11/493 incorrectly accepted (2.2%) |
 | Recognition regression | 1,209/1,209 decisions unchanged |
-| Automated tests | 105 passed |
-| V1.0.3 live four-sign composition | One candidate accepted for review, 912 total tokens, 1,100 ms |
-
-The composition metrics describe a single request. The recognition split held out a device category. [Evaluation methods, limitations and reproduction](FEASIBILITY.md) explain what these checks establish.
+The archived split held out a device category. Signer identities were unavailable. These results do not measure live accuracy with new signers, mobile recognition or translation quality. See [evaluation methods and reproduction](FEASIBILITY.md).
 
 ## Getting started
 
-Use Node.js 24, npm and a WebGL-capable browser. The trained model is included.
+Use Node.js 24, npm and a WebGL-capable browser. The trained classifier is included. Initial asset preparation downloads the pinned MediaPipe Hand Landmarker model and checks its SHA-256 digest.
 
 ```sh
 git clone https://github.com/zainnaqvi-ai/Gesture.git
@@ -114,7 +117,7 @@ Open [localhost:5180](http://127.0.0.1:5180/). To enable cloud features locally,
 
 For a production build, run `npm run build`, then `npm run preview` and open [localhost:4180](http://127.0.0.1:4180/).
 
-### Netlify
+### Deployment on Netlify
 
 Use the repository root on `main`, Node.js 24, build command `npm run build`, publish directory `dist` and functions directory `netlify/functions`. Set keys for production Functions only. Keep them out of untrusted previews. Redeploy after changing values. The composition function logs status, timing, token counts and bounded error categories without message text or keys. Verify HTTPS camera access, both API routes and rate limits on the host. See [netlify.toml](netlify.toml).
 
@@ -126,8 +129,6 @@ Use the repository root on `main`, Node.js 24, build command `npm run build`, pu
 
 Gesture covers a limited vocabulary. Use it under supervision and verify the message before sharing. Use a qualified interpreter for high-stakes communication. Real-world accuracy with new signers, accessibility with screen readers and hosted performance remain open evaluation tasks.
 
-The first asset build retrieves the pinned [Hand Landmarker bundle](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) and verifies SHA-256 before serving it locally. Browser inference uses same-origin assets.
-
 ## Acknowledgements and licensing
 
-The classifier uses [SignSpeak V2 data](https://huggingface.co/datasets/mohibkhansherwani/DynamicWordLevelPakistanSignLanguageDataset). Learning resources link to the [Pakistan Sign Language dictionary](https://psl.org.pk/dictionary). See [attribution and licensing notices](NOTICES.md) for the data, models, fonts, artwork, software and services. No separate open-source license is granted for Gesture’s original code or artwork.
+Built for the Pak Angels Generative & Agentic AI Cohort 12 Midterm Hackathon. The classifier uses [SignSpeak V2 data](https://huggingface.co/datasets/mohibkhansherwani/DynamicWordLevelPakistanSignLanguageDataset). Learning resources link to the [Pakistan Sign Language dictionary](https://psl.org.pk/dictionary). See [attribution and licensing notices](NOTICES.md) for the data, models, fonts, artwork, software and services. No separate open-source license is granted for Gesture’s original code or artwork.

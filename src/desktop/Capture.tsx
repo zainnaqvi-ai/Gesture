@@ -7,7 +7,7 @@ import {findSign} from '../lexicon.mjs'
 import {usePrefs} from '../preferences'
 
 type Input=Promise<MediaStream>
-type Props={source:Input;append:(id:string)=>void;done:()=>void;cancel:(problem?:'denied'|'error'|'focus')=>void;count:number}
+type Props={source:Input;append:(id:string)=>void;done:()=>void;cancel:(problem?:'denied'|'error'|'focus')=>void;count:number;notice:React.ReactNode}
 export function CameraSwitch({on,toggle}:{on:boolean;toggle:()=>void}){
  const {t}=usePrefs()
  return <button className="cameraSwitch" role="switch" aria-label={t('Camera','کیمرہ')} aria-checked={on}
@@ -15,7 +15,7 @@ export function CameraSwitch({on,toggle}:{on:boolean;toggle:()=>void}){
   {on?<Video/>:<VideoOff/>}<span aria-hidden="true"/>
  </button>
 }
-export default function Capture({source,append,done,cancel,count}:Props){
+export default function Capture({source,append,done,cancel,count,notice}:Props){
  const full=count>=limit
  const {t}=usePrefs()
  const video=useRef<HTMLVideoElement>(null),canvas=useRef<HTMLCanvasElement>(null)
@@ -115,6 +115,7 @@ export default function Capture({source,append,done,cancel,count}:Props){
    <div className="feedback" role="status">{working?<LoaderCircle className="spin"/>:sign?<Check/>:tracking?<Activity/>:<Hand/>}{message}</div>
    {!waiting&&state!=='ending'&&<CameraSwitch on toggle={()=>cancel()}/>}
   </div>
+  {notice}
   <div className="controls">
    <span>{ready&&<b dir="ltr">{count} / {limit} · </b>}{full?t('Recognition paused','شناخت رکی ہوئی ہے'):ready?t('Lower your hands between signs.','ہر اشارے کے بعد ہاتھ نیچے کریں۔'):working?t('Keep this tab open.','یہ ٹیب کھلا رکھیں۔'):''}</span>
    {ready?<button className="primary" onClick={()=>end.current()}><Square size={16} fill="currentColor"/>{t('Finish signing','مکمل کریں')}</button>:

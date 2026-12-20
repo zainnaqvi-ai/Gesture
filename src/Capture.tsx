@@ -12,7 +12,7 @@ import {usePrefs} from './preferences'
 
 import {describe,failure,check,Report} from './Diagnostics'
 type Input=Promise<MediaStream>
-type Props={save:(text:string)=>void;source:Input;append:(id:string)=>void;done:()=>void;cancel:(problem?:'denied'|'error'|'focus'|'model')=>void;count:number}
+type Props={save:(text:string)=>void;source:Input;append:(id:string)=>void;done:()=>void;cancel:(problem?:'denied'|'error'|'focus'|'model')=>void;count:number;notice:React.ReactNode}
 function drawBoxes(c:HTMLCanvasElement,row:Float32Array){
  const ctx=c.getContext('2d')!
  for(const offset of [0,63]){
@@ -30,7 +30,7 @@ export function CameraSwitch({on,toggle}:{on:boolean;toggle:()=>void}){
   {on?<Video/>:<VideoOff/>}<span aria-hidden="true"/>
  </button>
 }
-export default function Capture({save,source,append,done,cancel,count}:Props){
+export default function Capture({save,source,append,done,cancel,count,notice}:Props){
  const [startProfile]=useState(device)
  const full=count>=limit
  const {t}=usePrefs()
@@ -268,6 +268,7 @@ export default function Capture({save,source,append,done,cancel,count}:Props){
    <div className="feedback" data-phase={state} role="status">{working?<LoaderCircle className="spin"/>:sign?<Check/>:tracking?<Activity/>:<Hand/>}{message}</div>
    {!waiting&&!testing&&state!=='ending'&&<CameraSwitch on toggle={()=>cancel()}/>}
   </div>
+  {notice}
   {diagnostics&&<>
    {ready&&!handsOnly&&hint==='frame'&&!tracking&&<div className="trackingTip">
     <button onClick={()=>switchTracker.current()}>{t('Try hand-only tracking','صرف ہاتھوں کی شناخت آزمائیں')}</button>

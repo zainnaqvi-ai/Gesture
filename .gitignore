@@ -34,3 +34,5 @@ Thumbs.db
 *.jsonl
 *.npz
 *.npy
+/docs/FIX_CHECKLIST.md
+/scripts/calibration.mjs

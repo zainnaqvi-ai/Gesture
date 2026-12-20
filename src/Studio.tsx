@@ -247,6 +247,11 @@ export default function Studio(){
   loose&&answer&&answer.ids.length<ids.length&&t('Leave these signs out?','کیا یہ اشارے چھوڑ دیں؟')+' '+loose,
   flags.list&&answer?.ids.length===ids.length&&t('The items are listed separately. Is that right?','چیزیں الگ درج ہیں۔ کیا یہ درست ہے؟')
  ].filter(Boolean).join(' ')
+ const availability=<p className="signAvailability">
+  {t('Sorry, sign recognition is currently available only on laptops and desktops. You can still ','معذرت، فی الحال اشاروں کی شناخت صرف لیپ ٹاپ اور ڈیسک ٹاپ پر دستیاب ہے۔ آپ موبائل پر بھی ')}
+  <button type="button" role="link" onClick={()=>navigate('learn')}>{t('explore PSL','پاکستانی اشاروں کی زبان سیکھ')}</button>
+  {t(' on mobile.',' سکتے ہیں۔')}
+ </p>
  const strip=ids.length>0&&<div ref={continuity.strip} className="strip" aria-label={t('Recognized signs','شناخت شدہ اشارے')}>
   {ids.map((id,i)=>{const s=findSign(id)!,name=t(s.name,s.ur)
    return <button key={i} aria-label={t('Remove ','حذف کریں ')+name} onClick={()=>remove(i)}>{name}<X size={15}/></button>})}
@@ -290,7 +295,7 @@ export default function Studio(){
      </div>
      {cinema?<Portrait/>:<Sculpture/>}
     </section>:source||!review?<section className="signing" inert={scene.active} aria-label={links[0][1]}>
-     {source?<Capture save={saveReport} source={source} append={id=>edit(a=>[...a,id])} count={ids.length} done={finish} cancel={problem=>{
+     {source?<Capture notice={availability} save={saveReport} source={source} append={id=>edit(a=>[...a,id])} count={ids.length} done={finish} cancel={problem=>{
       capture(undefined);setReview(false);setCameraError(problem)
       if(cinema&&problem==='denied'){deny(true);navigate('home')}
       else if(scene.active)scene.reset('camera')
@@ -305,6 +310,7 @@ export default function Studio(){
         <button className="primary" onClick={askCamera}><Video/>{cameraError||blocked?t('Retry','دوبارہ کوشش کریں'):t('Turn on camera','کیمرہ چلائیں')}</button>
        </div>
       </div>
+      {availability}
       {diagnostics&&report&&<Report text={report}/>}
       <div className="controls">
 
