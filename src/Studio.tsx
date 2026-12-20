@@ -11,9 +11,9 @@ import {HandOff,Mark,Sculpture,Quality,rememberSurface} from './Visuals'
 import {useSpeech,type Phrase} from './speech'
 import {Preferences,usePreferences} from './preferences'
 import {Settings,Learn,About} from './Pages'
-import {initModel,Tracker,diagnostics} from './engine'
+import {diagnostics} from './engine'
 import {Report} from './Diagnostics'
-import Capture,{CameraSwitch} from './Capture'
+import {Capture,CameraSwitch,Tracker,initModel,prepareCamera,cameraConstraints} from './camera'
 
 type Page='home'|'sign'|'learn'|'settings'|'about'
 type Source=Promise<MediaStream>
@@ -80,7 +80,7 @@ export default function Studio(){
   if(next==='sign'&&(page==='home'||!review)){
    if(page==='home'&&!(navigator as Navigator&{connection?:{saveData:boolean}}).connection?.saveData){
     warm()
-    Tracker.prepare(device().tracker)
+    prepareCamera()
    }
    if(cinema&&page==='home'){
     setReview(false);setExited(false)
@@ -111,7 +111,7 @@ export default function Studio(){
   setExited(false)
   setCameraError(undefined)
   clearMessage()
-  const camera=navigator.mediaDevices?.getUserMedia?.({video:device().video,audio:false})??Promise.reject(Error('Camera unavailable'))
+  const camera=navigator.mediaDevices?.getUserMedia?.({video:cameraConstraints(),audio:false})??Promise.reject(Error('Camera unavailable'))
   camera.catch(()=>{})
   capture(camera)
  }

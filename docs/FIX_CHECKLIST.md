@@ -1,0 +1,24 @@
+# Desktop restoration
+
+- [x] Step 1 · 2026-12-20 · V1.0.4 at 1715e1a is the last pre-1.0.5 build. Untagged. Nearest tag is gesture-v1.0.3 at 2637581.
+- [x] Step 2 · 2026-12-20 · Isolated 1715e1a engine, sequence, weights loader, worker and capture for non-touch desktop. V1.0.7 remains available at ?desktop=v107.
+- [x] Step 3 · 2026-12-20 · Desktop canvas draws green for either hand. Tracking loss clears rejection feedback. Tracker controls and diagnostics require ?debug=1.
+- [x] Step 4 · 2026-12-20 · 1,209/1,209 archived decisions matched. Two synchronized camera-preview replays matched on 490/490 rows, 10/10 finals and 17/17 windows. CI covers archive, overlay, hand loss and absent guides.
+- [x] Step 5 · 2026-12-20 · Mirroring preserved the raw off-center camera position (first lesson x=447/640). One clip-wide translation centers all 40 animated lessons in each language. 22 layouts passed.
+- [x] Step 6 · 2026-12-20 · Chrome 159, Edge 159 and Firefox 162 (fine-pointer preference) passed recorded-frame camera, real Holistic overlay, shutdown and ONNX Hello checks. No physical webcam run.
+- [ ] Step 7 · 2026-12-20 · Pending deployment.
+
+## Replay conditions
+
+Two desktop screen recordings supplied camera crops at 10 fps (450 signing frames and 40 with no hands). These are not raw camera feeds. Separate wall clocks yielded 11/13 matching final labels even with identical pixels. The pinned Holistic wrapper ignores the second argument to send and timestamps images internally. Setting each worker's clock to the same media timestamp in the test only produced exact agreement including scores and rejection reasons. This measures parity, not signing accuracy.
+
+## Desktop differences from 1715e1a to 2d091c1 (V1.0.7)
+
+- `src/engine.ts` added configurable trackers, Tasks, recovery, telemetry and a still-palm veto.
+- `public/tracker.js` moved options to incoming messages and added light, hand and cache measurements.
+- `src/Capture.tsx` added calibration, presence gating, recovery and conditional drawing in place of unconditional landmark drawing.
+- `src/Studio.tsx` switched warm-up and camera constraints to profiles and added diagnostics and calibration controls.
+- `src/profile.mjs` introduced capability selection, camera reconciliation and geometry helpers.
+- `src/tracking.mjs` introduced shared presence hysteresis and capture gating.
+- `src/sequence.mjs` added an external visibility input and a still-palm detector.
+- `src/style.css` added diagnostic controls, calibration spacing and mobile camera sizing.

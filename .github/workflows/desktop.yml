@@ -1,0 +1,30 @@
+name: Desktop golden tests
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test && npm run build
+      - name: Rebuild 1,209 public webcam fixtures
+        run: |
+          curl --fail --location --retry 2 -o "$RUNNER_TEMP/v2.zip" https://huggingface.co/datasets/mohibkhansherwani/DynamicWordLevelPakistanSignLanguageDataset/resolve/1ba8b9fc58ad01431e50031fe3fe31e4d01f689d/PakistanSignLanguageDatasetV2.zip
+          echo "6eb55f9724e1890d1dc62f6b861d5c1c6979492edd82558831a443f4caad4830  $RUNNER_TEMP/v2.zip" | sha256sum -c -
+          python3 scripts/fixtures.py "$RUNNER_TEMP/v2.zip"
+      - name: Check desktop overlay and exact classifier decisions
+        run: |
+          node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5180 --strictPort &
+          trap 'kill $!' EXIT
+          curl --retry 10 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:5180/ >/dev/null
+          node scripts/desktop-golden.mjs
+          node scripts/hands.mjs --desktop

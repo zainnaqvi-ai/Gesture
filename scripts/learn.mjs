@@ -7,6 +7,13 @@ try{
  const p=await b.newPage({reducedMotion:'reduce'})
  await p.route('**/api/**',r=>r.fulfill({json:{enabled:false}}))
  const root=process.env.GESTURE_PREVIEW||'http://127.0.0.1:4180/'
+ await p.addInitScript(()=>{
+  const schedule=window.setInterval
+  window.setInterval=(fn,ms,...args)=>{
+   if(ms===50)window.lessonTick=fn
+   return schedule(fn,ms,...args)
+  }
+ })
  await p.goto(root)
  let n=0
  for(const ui of ['en','ur']){
@@ -27,8 +34,30 @@ try{
     const c=document.querySelector('.clip canvas')
     return c?.getContext('2d').getImageData(0,0,c.width,c.height).data.some(Boolean)
    },null,{timeout:3000}).catch(()=>assert.fail('Empty lesson '+ui+' '+name))
+   await p.locator('.clip button').last().click()
+   const bounds=await p.locator('.clip canvas').evaluate(c=>{
+    // Advance exactly one playback cycle. Read the joint coordinates drawn
+    // by the real player, including both hands and all motion extrema.
+    const ctx=c.getContext('2d'),arc=ctx.arc,points=[]
+    ctx.arc=function(x,y,...rest){points.push([x,y]);arc.call(this,x,y,...rest)}
+    const poses=new Set()
+    try{
+     for(let j=0;j<60;j++){
+      const before=points.length
+      window.lessonTick()
+      if(points.length>before)poses.add(JSON.stringify(points.slice(before)))
+     }
+    }finally{ctx.arc=arc}
+    const error=(axis,size)=>{
+     const a=points.map(pt=>pt[axis])
+     return Math.abs((Math.min(...a)+Math.max(...a)-size)/2)
+    }
+    return {poses:poses.size,x:error(0,c.width),y:error(1,c.height)}
+   })
+   assert(bounds.poses>1&&bounds.x<.01&&bounds.y<.01,JSON.stringify({ui,name,bounds}))
+   await p.locator('.clip button').first().click()
   }
-  console.log(ui,'40/40 nonblank signs')
+  console.log(ui,'40/40 centered, nonblank and animated')
   for(const [width,height] of [[320,740],[360,780],[375,812],[390,844],[412,915],[430,932],[768,1024],[820,1180],[1366,900],[740,360],[844,390]]){
    await p.setViewportSize({width,height})
    const check=async()=>{

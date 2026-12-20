@@ -120,6 +120,23 @@ export function Sculpture(){
   </div>
  </div>
 }
+// The examples retain their position in the original camera frame. Translate
+// both hands together once per clip so the whole movement stays intact.
+function centerLesson(frames:Float32Array[]){
+ let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity
+ for(const row of frames)for(const offset of [0,63]){
+  if(!row.subarray(offset,offset+63).some(Boolean))continue
+  for(let i=offset;i<offset+63;i+=3){
+   left=Math.min(left,row[i]);right=Math.max(right,row[i])
+   top=Math.min(top,row[i+1]);bottom=Math.max(bottom,row[i+1])
+  }
+ }
+ const dx=(1-left-right)/2,dy=(1-top-bottom)/2
+ for(const row of frames)for(const offset of [0,63]){
+  if(!row.subarray(offset,offset+63).some(Boolean))continue
+  for(let i=offset;i<offset+63;i+=3){row[i]+=dx;row[i+1]+=dy}
+ }
+}
 let example:Promise<Float32Array>|undefined
 export function GuideClip({index}:{index:number}){
  const {reduced,t}=usePrefs()
@@ -131,11 +148,12 @@ export function GuideClip({index}:{index:number}){
   example??=fetch('/runtime/examples.bin').then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()}).then(b=>new Float32Array(b))
   example.then(data=>{
    if(!valid)return
-   const clip=data.subarray(index*60*126,(index+1)*60*126)
+   const clip=data.slice(index*60*126,(index+1)*60*126)
    const frames=Array.from({length:60},(_,i)=>clip.subarray(i*126,(i+1)*126))
    const visible=frames.map(row=>row.length===126&&row.every(Number.isFinite)&&row.some((_,i)=>
     i%3===0&&row[i]>0&&row[i]<1&&row[i+1]>0&&row[i+1]<1))
    if(!visible.some(Boolean)){error(true);return}
+   centerLesson(frames)
    // Start at a visible pose, including when paused for reduced motion.
    // Keep the last drawing through absent frames to preserve timing.
    while(!visible[pos.current])pos.current=(pos.current+1)%60

@@ -10,8 +10,8 @@ try{
  await page.route('**/__clips',r=>r.fulfill({path:resolve('.validation/forty-clips.bin')}))
  await page.route('**/api/**',r=>r.fulfill({json:{enabled:false}}))
  await page.goto((process.env.GESTURE_DEV||'http://127.0.0.1:5180/')+(process.env.GESTURE_MODE?'?visual='+process.env.GESTURE_MODE:''))
- const stats=await page.evaluate(async truth=>{
-  const {classify,initModel}=await import('/src/engine.ts')
+ const stats=await page.evaluate(async ({truth,desktop})=>{
+  const {classify,initModel}=desktop?await import('/src/desktop/engine.ts'):await import('/src/engine.ts')
   const {reflectHands}=await import('/src/handedness.mjs')
   await initModel()
   const {scope}=window.spec
@@ -68,7 +68,7 @@ try{
   const bytes=new TextEncoder().encode(JSON.stringify(decisions))
   stats.decisionDigest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('')
   return stats
- },truth)
+ },{truth,desktop:process.argv.includes('--desktop')})
  console.log(JSON.stringify(stats))
  assert.equal(stats.handOnlyParity,1209)
  assert.equal(stats.decisionDigest,'59a4e22161edcebd6716bd2151cc742bbc80379a9010e0c6044e82ec473b9066')
