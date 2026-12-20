@@ -35,4 +35,4 @@ Two desktop screen recordings supplied camera crops at 10 fps (450 signing frame
 
 - [x] Recovered V1.0.1 (9e9e8ca) desktop signing, including blue/green landmarks, camera startup, Holistic worker, original loader, segmentation and feedback. The comparison URL pins ?desktop=original.
 - [x] Two local builds agreed on 162 camera replay frames, 18 ONNX calls, six labelled examples, six unrelated movements and idle/frozen controls. 115 tests and 1,209 archived decisions passed.
-- [ ] Physical comparison pending. The replay did not reproduce the recorded Thank you error. The 2.3-second feedback timer runs on wall time.
+- [x] User approved Version B on a physical webcam. Verified the default desktop URL loads its Holistic worker, ONNX runtime and original signing interface. Mobile routing checks passed.

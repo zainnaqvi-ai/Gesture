@@ -8,11 +8,12 @@ import * as desktop from './desktop/engine'
 // Touch support alone doesn't identify a phone. A laptop can report touch
 // as primary even while a mouse or trackpad is available. Use screen bounds,
 // never the resizable camera panel, and keep compact touch devices on Tasks.
-const hybrid=Math.min(screen.width,screen.height)>=600 &&
- matchMedia('(any-pointer: fine)').matches
-// Explicit comparison links pin a path even if the OS hides its mouse.
+const desktopInput=Math.min(screen.width,screen.height)>=600 &&
+ (matchMedia('(any-pointer: fine)').matches || matchMedia('(any-hover: hover)').matches)
+const useMobile=device().mobile && !desktopInput
+// Version B is the desktop default. Retain the explicit comparison and rollback links.
 const route=new URLSearchParams(location.search).get('desktop')
-export const restored=route==='original'||(route!=='v107'&&(!device().mobile||hybrid))
+export const restored=route==='original'||(route!=='v107'&&!useMobile)
 
 export const initModel=restored?desktop.initModel:shared.initModel
 export const Capture=restored?DesktopCapture:SharedCapture
