@@ -1,4 +1,4 @@
-# Gesture V1.0.1 evaluation
+# Gesture V1.0.2 evaluation
 
 Gesture is a supervised pilot for short, user-confirmed messages. The recognition benchmark, software regressions and live composition check measure different parts of the system.
 
@@ -17,22 +17,24 @@ The [fixture extractor](scripts/fixtures.py) reads the V2 webcam subset, applies
 
 ## Bilingual composition
 
-One ten-sign sequence was submitted to Groq GPT-OSS 120B with medium reasoning and a 4,096-token completion limit. The server received one bilingual suggestion. Server and browser checks accepted it for review.
+A polite attention cue can support a proposed request for a single item or for assistance, in either sign order. An object alone, competing objects, explicit subjects and negation prevent this inference. Both languages must agree on the role of the requested object and the speaker. Confirmation is required before the suggestion can be used.
+
+One two-sign sequence (Water → Excuse me) was submitted to Groq GPT-OSS 120B with medium reasoning and a 4,096-token completion limit. The server received one bilingual suggestion. Server and browser checks accepted it for review.
 
 | Measurement | Single live request |
 | --- | --- |
-| Provider request | 1,911 ms, normal completion |
-| Token usage | 640 input + 775 completion = 1,415 total |
-| Reasoning | 684 tokens included in completion |
+| Provider request | 779 ms, normal completion |
+| Token usage | 528 input + 196 completion = 724 total |
+| Reasoning | 148 tokens included in completion |
 | Additional requests | Zero repairs and zero speech requests |
 
-Five occurrences expressed greetings, polite attention and farewell. Two supported a proposed first-person statement of hunger and a question asking for help. Three unrelated objects stayed available for clarification. The signer had to confirm the interpretation. The conjunction between the statement and question was slightly awkward. This one result cannot establish average latency, fluency or translation accuracy.
+The wording preserved the attention cue and proposed asking for water. Both original occurrences were accounted for, with no unresolved signs. Excuse me → Help and the reversed cases were tested with mocks only. This one result cannot establish average latency, fluency or translation accuracy.
 
 Groq returns wording only. The server checks each language against the same possible reading before assigning evidence to individual sign occurrences. The browser rechecks the mapping. The validator can reject unfamiliar but valid wording. If generation fails, Gesture shows the original signs with editing and manual retry.
 
 ## Software and browser checks
 
-All **90 automated tests** passed. Coverage includes subject and negation changes, request questions, unsupported possession, duplicate suggestions, altered evidence, bilingual contradictions, incomplete responses and the 20-sign input limit.
+All **97 automated tests** passed. Coverage includes subject and negation changes, request questions, unsupported possession, duplicate suggestions, altered evidence, bilingual contradictions, incomplete responses and the 20-sign input limit.
 
 Chrome checks used synthetic camera input and mocked provider responses. They covered consent, camera shutdown, editing, stale replies, selection without another generation call, manual retry, approval before speech, independent text and audio languages, full screen and simulated voice failure.
 

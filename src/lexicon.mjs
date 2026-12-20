@@ -57,8 +57,24 @@ export const greeting=id=>['hello','assalam-o-alaikum','goodmorning','thankyou',
 export const forkAt=ids=>ids.findIndex((id,i)=>id==='need'&&nouns.has(ids[i-1])&&nouns.has(ids[i+1]))
 export const listItem=id=>id!=='help'&&nouns.has(id)
 export const openingSign=id=>['hello','assalam-o-alaikum','goodmorning'].includes(id)
+const professionals=new Set(['doctor'])
+// Identify a single potential request within social framing. An explicit
+// subject, action, negation, repeated cue or competing topic blocks inference.
+export function requestFrame(ids){
+ let start=0,end=ids.length
+ while(openingSign(ids[start]))start++
+ while(['thankyou','goodbye','have_a_good_day'].includes(ids[end-1]))end--
+ const core=ids.slice(start,end)
+ const attention=core.includes('excuseme'),help=core.includes('help')
+ if(!attention&&!help||new Set(core).size!==core.length)return
+ const topics=core.filter(id=>id!=='excuseme'&&id!=='help')
+ if(topics.length>1||!topics.length&&!(attention&&help))return
+ const target=topics[0]??'help'
+ if(!Object.hasOwn(objects,target))return
+ return {start,end,target,attention,assisted:help&&topics.length===1,professional:professionals.has(target)}
+}
 export function needsClarification(ids){
- if(forkAt(ids)>=0)return true
+ if(forkAt(ids)>=0||requestFrame(ids))return true
  const base=retrieve(ids,true)
  return base.some((c,i)=>{
   if(c.intent)return true

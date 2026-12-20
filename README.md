@@ -42,7 +42,7 @@ flowchart TD
 
 ## AI architecture
 
-Recognition identifies individual signs. Generative AI supplies the grammar and conversational intent that isolated labels leave open. For example, **Tissue → Need** could become **“Could I have a tissue?”** and **“کیا مجھے ٹشو پیپر مل سکتا ہے؟”**. The signer decides whether that request fits.
+Recognition identifies individual signs. Generative AI supplies the grammar and conversational intent that isolated labels leave open. For example, **Water → Excuse me** can become **“Excuse me, could I have some water?”** and **“معاف کیجیے، کیا مجھے پانی مل سکتا ہے؟”**. The signer confirms the proposed request. Water on its own does not establish that intent.
 
 ```mermaid
 flowchart TD
@@ -80,8 +80,8 @@ Retrieval keeps each sign occurrence in order, including repetitions. Groq gener
 | Supported webcam examples | 620/716 correct (86.6%), including rejections in the denominator |
 | Unsupported webcam examples | 11/493 incorrectly accepted (2.2%) |
 | Recognition regression | 1,209/1,209 decisions unchanged |
-| Automated tests | 90 passed |
-| One live ten-sign composition | One accepted candidate, 1,415 total tokens, 1,911 ms |
+| Automated tests | 97 passed |
+| One live two-sign composition | One accepted candidate, 724 total tokens, 779 ms |
 
 The composition metrics describe a single request. The recognition split held out a device category. [Evaluation methods, limitations and reproduction](FEASIBILITY.md) explain what these checks establish.
 

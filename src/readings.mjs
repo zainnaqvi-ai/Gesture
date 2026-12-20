@@ -1,6 +1,6 @@
 // A reading is an ordered partition of occurrences, not a bag of keywords.
 // The same grammar checks the server response, the browser and approved speech.
-import {retrieve,render,literal,forkAt,catalog,greeting,objects,listItem,openingSign} from './lexicon.mjs'
+import {retrieve,render,literal,forkAt,catalog,greeting,objects,listItem,openingSign,requestFrame} from './lexicon.mjs'
 import {canJoin,join,evidenceId} from './grammar.mjs'
 
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
@@ -89,6 +89,15 @@ const acts=plan=>plan.map(c=>c.ids.includes('need')&&c.ids.length>1?'need':
  greeting(c.ids[0])?'formula':'statement')
 export function readings(ids,personal){
  const base=retrieve(ids,personal),fork=forkAt(ids)
+ const frame=personal&&requestFrame(ids)
+ if(frame){
+  // Keep the original indices, even when the attention marker is spoken first.
+  const {start,end}=frame
+  const group={ids:ids.slice(start,end),frame,intent:true,kind:'suggest a polite request',forms:[]}
+  const make=merge=>[...organize(base.slice(0,start),merge,false,false),group,...base.slice(end)]
+  const concise=make(true)
+  return concise.some(c=>c.merged)?[make(false),concise]:[make(false)]
+ }
  if(fork>=0&&personal){
   const choices=[]
   // Competing attachments are proposals only. Keep every other sign separate.
@@ -133,7 +142,7 @@ function partition(plan){
  for(const c of plan){
   const held=separate&&(c.items||c.ids.length===1&&(listItem(c.ids[0])||c.ids[0]==='help'))
   const bucket=held?'unresolved':c.merged||inferred(c)?'proposed':'explicit'
-  for(const id of c.ids)scope[bucket].push(evidenceId(i++))
+  for(const id of c.ids)scope[c.frame&&id==='excuseme'?'explicit':bucket].push(evidenceId(i++))
   if(!held)spoken.push(c)
  }
  return {scope,spoken}
@@ -149,7 +158,7 @@ const shape=(o,keys)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o
 function textIssue(text,lang,n){
  if(typeof text!=='string'||!text.trim())return 'schema'
  if(text.length>64*n)return 'length'
- if(!(lang?/^[\p{Script=Arabic}\u064B-\u065F .!؟،,۔؛;]+$/u:/^[\p{Script=Latin} .!?;,'’‐‑\-]+$/u).test(text))return 'script'
+ if(!(lang?/^[\p{Script=Arabic}\u064B-\u065F .!?؟،,۔؛;]+$/u:/^[\p{Script=Latin} .!?;,'’‐‑\-]+$/u).test(text))return 'script'
 }
 // Only these two salutations share the generic act of opening a conversation.
 // Collapsing their adjacency must keep the more specific greeting of peace.
@@ -224,22 +233,74 @@ function need(c,text,lang,omitSubject=false){
  }
  return false
 }
-// Request questions require a proposed first-person need and the same
-// object in both languages. A question must never invert an explicit subject.
+// Recognize speech acts against lexical slots. Only grammatical politeness
+// markers may be omitted, never the speaker, action, object or negation.
+function requestText(s,lang){
+ const q=s.trim().toLowerCase().replace(/ +/g,' ')
+ if(lang)return q.replace(/\?$/u,'؟').replace(/^(کیا (?:آپ |مجھے )?)?(?:براہ کرم|برائے مہربانی|مہربانی کرکے|مہربانی کر کے|ذرا)[،,]? /u,'$1')
+ return q.replace(/^please,? /,'').replace(/^(can|may|could|would) (i|you) please /,'$1 $2 ').replace(/,? please(?=[?.!]$)/,'')
+}
+function nounMatches(id,part,lang){
+ const noun=objects[id][lang]
+ if(part===noun)return true
+ if(!lang&&id==='help'&&/^(?:some )?assistance$/.test(part))return true
+ if(lang&&id==='tissue'&&part==='ٹشو')return true
+ if(lang&&part==='ایک '+noun&&/^an? /.test(objects[id][0]))return true
+ if(!['water','shampoo','help'].includes(id))return false
+ return lang?part.replace(/^(?:کچھ|ذرا|تھوڑا(?: سا)?|تھوڑی(?: سی)?) /u,'')===noun:part==='some '+noun
+}
+function asksFor(id,q,lang){
+ if(!lang){
+  if(id==='help'&&/^(?:can|could|would) you (?:help|assist) me\?$/.test(q))return true
+  const m=q.match(/^(?:(?:can|may|could) i (?:have|get)|(?:can|could|would) you give me) (.+)\?$/)
+  return !!m&&nounMatches(id,m[1],0)
+ }
+ if(id==='help'&&/^کیا آپ میری مدد کر سکت[ےی] ہیں؟$/u.test(q))return true
+ const give=q.match(/^کیا آپ مجھے (.+) (?:دے سکت[ےی] ہیں|دیں گے|دیں گی)؟$/u)
+ if(give)return nounMatches(id,give[1],1)
+ const m=q.match(/^کیا مجھے (.+) مل (سکتا ہے|سکتی ہے|سکتے ہیں)؟$/u)
+ const agree=['bicycle','umbrella','help'].includes(id)?'سکتی ہے':id==='sunglasses'?'سکتے ہیں':'سکتا ہے'
+ return !!m&&m[2]===agree&&nounMatches(id,m[1],1)
+}
 function request(c,s,lang){
  if(!c.intent||!c.ids.includes('need')||c.ids.length!==2)return false
  const id=c.ids.find(id=>id!=='need')
- if(!objects[id])return false
- const [en,ur]=objects[id]
- if(!lang){
-  const q=s.toLowerCase().replace(/ +/g,' ')
-  if(id==='help'&&/^(can|could) you (please )?help me\?$/.test(q))return true
-  const m=q.match(/^(?:can|may|could) i (?:please )?(?:have|get) (.+?)(?:,? please)?\?$/)
-  return !!m&&(m[1]===en||(['water','shampoo','help'].includes(id)&&m[1]==='some '+en))
+ return !!objects[id]&&asksFor(id,requestText(s,lang),lang)
+}
+function proposal(frame,s,lang){
+ const {target,attention,assisted,professional}=frame
+ if(attention){
+  const cue=lang?/^(?:معاف (?:کیجیے|کیجئے|کریں)(?: گا)?|معذرت|سنیے|سنئے)(?:[،,۔.!] *| +)/u:/^(?:excuse me|pardon me)(?:[,.!] *| +)/i
+  if(!cue.test(s))return
+  s=s.replace(cue,'')
  }
- if(id==='help'&&/^کیا آپ میری مدد کر سکت[ےی] ہیں؟$/u.test(s))return true
- const agree=['bicycle','umbrella','help'].includes(id)?'سکتی':id==='sunglasses'?'سکتے':'سکتا'
- return s==='کیا مجھے '+ur+' مل '+agree+(agree==='سکتے'?' ہیں؟':' ہے؟')
+ const q=requestText(s,lang)
+ if(professional){
+  const [name,ur]=objects[target]
+  if(assisted){
+   const helper=lang?q.match(/^کیا (?:کوئی )?(.+) میری مدد کر سکت[ای] ہے؟$/u):q.match(/^(?:can|could) (.+) help me\?$/)
+   if(helper&&helper[1]===(lang?ur:name))return 'professional help'
+   const from=lang?stem(q).match(/^مجھے (.+) کی مدد (?:چاہیے|درکار ہے|کی ضرورت ہے)$/u):stem(q).match(/^i need (?:help from (.+)|(.+)'s help)$/)
+   if(from&&(from[1]||from[2])===(lang?ur:name))return 'professional need'
+  }else{
+   const see=lang?q.match(/^کیا (?:میری )?(.+) سے ملاقات ہو سکتی ہے؟$/u):q.match(/^(?:can|could|may) i see (.+)\?$/)
+   if(see&&see[1]===(lang?ur:name))return 'consult'
+  }
+ }
+ if(assisted){
+  // Seeking help getting something and asking for help finding it differ.
+  const m=lang?q.match(/^کیا آپ (.+) (ڈھونڈنے|تلاش کرنے|حاصل کرنے) میں میری مدد کر سکت[ےی] ہیں؟$/u):
+   q.match(/^(?:can|could|would) you help me (?:to )?(find|locate|get) (.+)\?$/)
+  if(m&&nounMatches(target,m[lang?1:2],lang))return ['get','حاصل کرنے'].includes(m[lang?2:1])?'obtain':'locate'
+  return
+ }
+ if(!professional&&asksFor(target,q,lang))return 'request'
+ if(/[?؟]/u.test(q))return
+ const text=stem(q)
+ const m=lang?text.match(/^مجھے (.+) (?:کی ضرورت ہے|درکار ہے|چاہیے|چاہیئے)$/u):
+  text.match(/^i (?:need|require|could use) (.+)$/)
+ if(m&&nounMatches(target,m[1],lang))return 'need'
+ if(target==='help'&&(lang?/^میری مدد (?:کریں|کیجیے|کیجئے)$/u:/^(?:help|assist) me$/).test(text))return 'appeal'
 }
 function grounded(c,s,lang){
  const text=stem(s).trim()
@@ -302,6 +363,7 @@ function decode(plan,en,ur){
 function decodeOrder(plan,en,ur){
  const n=greetingCount(plan)
  const sentences=[]
+ let relation
  if(n){
   const ids=plan.slice(0,n).map(c=>c.ids[0])
   const a=opening(en,0,ids),b=opening(ur,1,ids)
@@ -321,6 +383,11 @@ function decodeOrder(plan,en,ur){
   for(const c of plan){
    if(start>=parts.length)return
    let end=start+1
+   if(c.frame){
+    // Attention, a question and a trailing courtesy may have different
+    // punctuation in each language. Consume only a complete licensed act.
+    while(end<parts.length&&end-start<4&&!proposal(c.frame,parts.slice(start,end).join(' '),lang))end++
+   }
    if(c.items){
     while(end<parts.length&&end-start<c.items.length&&!grounded(c,parts.slice(start,end).join(' '),lang))end++
    }
@@ -338,13 +405,20 @@ function decodeOrder(plan,en,ur){
   if(pair.some(s=>/[,،;؛]$/.test(s))&&i===plan.length-1)return {reason:'comma'}
   if(pair.some(s=>/[,،]$/.test(s))&&!greeting(c.ids[0])&&!greeting(plan[i+1].ids[0])&&
      !(c.ids.length===1&&plan[i+1].ids.length===1&&objects[c.ids[0]]&&objects[plan[i+1].ids[0]]))return {reason:'comma'}
-  if(pair[0].includes('?')!==pair[1].includes('؟'))return {reason:'intent'}
+  if(c.frame){
+   const intent=proposal(c.frame,pair[0],0)
+   if(!intent||intent!==proposal(c.frame,pair[1],1))return {reason:'intent'}
+   if(c.frame.assisted)relation=intent==='professional need'?'professional help':intent
+   sentences.push(pair)
+   continue
+  }
+  if(pair[0].includes('?')!==/[?؟]/u.test(pair[1]))return {reason:'intent'}
   if(!pair.every((s,lang)=>grounded(c,s,lang))){
    return {reason:c.ids.includes('donttouch')?'negation':c.intent||c.ids.includes('need')?'intent':'content'}
   }
   sentences.push(pair)
  }
- return {sentences}
+ return {sentences,relation}
 }
 // A provider supplies only the two texts. Bind them to the same locally
 // derived meaning before constructing any public evidence references.
@@ -383,7 +457,7 @@ function bind(c,proof,plan,rank){
   merged:plan.some(c=>c.merged),assistance:plan.some(c=>c.assistance),
   list:plan.some(c=>c.items),personal:plan.some(c=>c.intent)
  }
- const key=JSON.stringify([plan.flatMap(g=>g.joined&&!g.assistance?g.joined.map(part=>part.ids):[g.ids]),scope])
+ const key=JSON.stringify([plan.flatMap(g=>g.joined&&!g.assistance?g.joined.map(part=>part.ids):[g.ids]),scope,decoded.relation])
  return {rank,key,value:{...render(sentences,'verified'),sentences,parts:sentences,groups:groups(plan),groupEvidence,review,scope,spokenIds,...proof}}
 }
 const wording=value=>[value.en,value.ur].map(s=>s.toLowerCase().replace(/[\p{P}\s]/gu,'')).join('|')

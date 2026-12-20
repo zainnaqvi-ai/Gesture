@@ -9,9 +9,9 @@ const array=items=>({type:'array',items})
 const object=properties=>({type:'object',properties,required:Object.keys(properties),additionalProperties:false})
 const schema=object({candidates:array(object({en:string,ur:string}))})
 const instruction=`Speak as the signer, never reply to them. Interpret the whole PSL sequence. Compose what they might say in concise conversational English and natural Pakistani Urdu. Both texts must convey the same speech acts, subjects and polarity. Combine related thoughts, reorder naturally and use polite questions for requests when appropriate. Preserve distinct greetings and repetitions in the first version. Never invent facts, ownership, relationships, urgency or emotions.
-Hints refer to sequence positions starting at 1. Proposals need signer confirmation. Leave review-only items entirely out of both texts. The app asks about them separately. A bare object never implies possession or a request. Keep the opening before the main thought. Join compatible states and needs with and / اور.
+Hints use one-based positions. Proposals require signer confirmation. A lone noun establishes no relationship. With a request hint, infer a polite question on the signer's behalf even without an explicit need. Put signed attention first regardless of input order. Preserve the object without adding quantities, containers or purposes. Leave review-only items to the app for clarification. Coordinate compatible states naturally.
 Examples of intent, only when supported:
-tissue + need → Could I have a tissue? / کیا مجھے ٹشو پیپر مل سکتا ہے؟
+excuseme + tissue → Excuse me, could I have a tissue? / معاف کیجیے، کیا مجھے ٹشو پیپر مل سکتا ہے؟
 we + hungry + we + need + water → We're hungry and need water. / ہمیں بھوک لگی ہے اور پانی چاہیے۔
 Return one strong version. Add alternatives only for a different supported meaning or a genuinely optional shorter greeting, up to three. No paraphrase variants or explanations.`
 const repair=' Correct both languages once. Preserve every supported meaning. Validation: '
@@ -30,6 +30,12 @@ function contextFor(ids,plans,tone){
   const positions=group.ids.map(()=>++offset)
   const act=primary.acts[i]
   if(act==='review only')hints.push([positions,'review only'])
+  else if(group.frame){
+   const {attention,assisted,target,professional}=group.frame
+   const aim=assisted?(professional?'ask for help finding the professional or ask for their assistance':'ask for help finding or getting the item'):
+    target==='help'?'ask the listener for help':professional?'ask to see the professional':'ask to receive the item'
+   hints.push([positions,'propose one polite request question: '+(attention?'get attention first, then ':'')+aim])
+  }
   else if(group.assistance)hints.push([positions,'propose first-person hunger and asking for help together'])
   else if(group.joined)hints.push([positions,'coordinate shared subject'])
   else if(group.intent)hints.push([positions,group.ids.includes('bring')?'propose bring request':group.ids.includes('need')?'propose personal need':'propose first-person state'])
@@ -79,8 +85,8 @@ async function run(ids,personal,tone,key,transport,includeParts,clarify,monitor)
  }
  if(!validKey(key))return message({problem:'credentials'})
  async function generate(){
-  const interpret=plans[0].some(group=>group.assistance)
-  const offered=interpret?plans.filter(plan=>plan.some(group=>group.assistance)):plans
+  const interpret=plans[0].some(group=>group.assistance||group.frame)
+  const offered=interpret?plans.filter(plan=>plan.some(group=>group.assistance||group.frame)):plans
   const input=contextFor(ids,offered,tone)
   const signal=AbortSignal.timeout(11000)
   const reasons=[]

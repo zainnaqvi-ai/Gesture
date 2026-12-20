@@ -21,6 +21,10 @@ try{
    const send=async(_,init)=>{
     attempts++
     assert.deepEqual(JSON.parse(JSON.parse(init.body).messages[1].content).sequence,ids)
+    if(ids.includes('excuseme')){
+     const candidates=[{en:'Excuse me, could I have some water?',ur:'معاف کیجیے، کیا مجھے کچھ پانی مل سکتا ہے؟'}]
+     return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({candidates})}}]})
+    }
     if(ids.includes('hungry')){
      const candidates=(ids.includes('hello')?[0,1]:[0]).map(i=>({
       en:(ids.includes('hello')?i?'Hi, ':'Hi! Hi, ':'')+"I'm hungry and need assistance.",
@@ -173,6 +177,16 @@ try{
   await click('Edit signs')
   assert.equal(await p.locator('.strip button').count(),5)
   assert.equal(attempts,beforeApproval)
+  await load(['water','excuseme'])
+  await button('Yes, use this').waitFor()
+  assert.equal(await main.count(),0)
+  await click('Yes, use this')
+  await button('Approve message').waitFor()
+  assert.equal(await main.locator('h1').innerText(),'Excuse me, could I have some water?')
+  assert.equal(await button('Play · English').count(),0)
+  await click('Edit signs')
+  assert.deepEqual(await p.locator('.strip button').allTextContents(),['Water','Excuse me'])
+  assert.equal(attempts,beforeApproval+1)
   assert.equal(posts,0)
   assert.deepEqual(issues,[])
   console.log('Distinct choices, one request, approval reset, Edit signs and late reply passed')
