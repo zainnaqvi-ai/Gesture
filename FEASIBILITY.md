@@ -1,4 +1,4 @@
-# Gesture V1.0.4 evaluation
+# Gesture V1.0.5 evaluation
 
 Gesture is a supervised pilot for short, user-confirmed messages. The recognition benchmark, software regressions and live composition check measure different parts of the system.
 
@@ -57,6 +57,14 @@ V1.0.3 prepares the model and a blank tracking worker during the signing transit
 Mobile emulation in Chrome used a 720 × 960 canvas stream. Archived landmarks exercised the overlay and ONNX classifier with stalled video callbacks and rejected bitmap conversion. Blank frames exercised the real worker, compatibility path and recovery after a worker failure. These checks do not measure physical smartphone accuracy.
 
 ### Mobile candidate
+
+V1.0.5 gates sequence collection on the same processed-frame check as the camera UI. Desktop and mobile use one capture path. Video and landmarks share a contained, mirrored preview. Only unmirrored source pixels reach inference. Changes to intrinsic video size reset the overlay and segment. The live tracker processes one frame at a time at up to 32 FPS, with the longest input side capped at 640 px.
+
+With `?diagnostics=1`, read each tracker separately. **Seen / sent / skipped** measure distinct video callbacks and scheduling. **Light** compares sparse luminance summaries from the preview and the actual tracker input before inference. Flat samples have equal rounded min and max. Changes count differences between successive summaries. These are hints, not a pixel identity check. **Raw** counts frames with landmarks returned by MediaPipe before slot validation. The optional Hands tracker labels unmirrored input in reverse. Scores describe side classification only. Neither graph exposes pre-threshold palm scores. **Usable** counts frames with a populated anatomical slot after validation. **Live ONNX calls** count actual model runs, including partial decisions. Zero calls are expected without an eligible sequence. Asset rows show HTTP status, decoded bytes and duration when available. A question mark means unavailable.
+
+The self-test drains pending work and sends three blank frames followed by six presentations of a [known hand](NOTICES.md#local-diagnostic-fixture) to the current tracker. It checks for a right wrist in the expected region. A separate 60-frame landmark example must produce the expected class through the normal ONNX path. Neither fixture enters the live sequence. Run `node scripts/diagnostics.mjs` against the local production preview to test both paths, injected failures and report isolation.
+
+Offline Chrome replay of 64 evenly sampled, unmirrored preview frames returned usable landmarks on 43 with Holistic and 39 with Hands. The recording includes frames without hands and screen overlays. This cannot establish a phone detection rate or justify automatically selecting Hands. For physical testing on iOS Safari, Android Chrome and desktop Chrome, use front camera portrait and landscape where available. Test near and arm’s length, normal and throttled startup, and report processed FPS, usable frames divided by processed frames during a hand-only interval, time to first landmarks after raising a hand (target within one second), and both self-test results. Physical acceptance remains open.
 
 The default Holistic tracker uses pose to locate hands. The optional Hands tracker detects palms independently. Its full landmark weights match the hand model inside Holistic. Unmirrored frames require swapping the Hands side labels. Only the fallback maps portrait x and depth into a virtual 4:3 frame for the classifier. The on-screen landmarks retain the original coordinates.
 

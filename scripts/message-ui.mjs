@@ -51,7 +51,7 @@ try{
   return r.fulfill({status:503,json:{problem:'quota'}})
  })
  await p.route('**/src/engine.ts*',r=>r.fulfill({contentType:'application/javascript',body:`
-  export const initModel=async()=>{}
+  export const initModel=async()=>{},diagnostics=false,modelStatus={},classify=async()=>{}
   export class Tracker {static prepare(){} static discard(){} static take(){return new Tracker()} async start(){} close(){}}
   export function streamFrames(v,t,emit){const start=performance.now()
    const timers=[0,80,160,240].map(ms=>setTimeout(()=>emit(new Float32Array(126),start+ms),ms))

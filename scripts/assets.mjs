@@ -1,3 +1,4 @@
+import {sampleLight,observeHands,resources} from '../src/measure.mjs'
 import {handSlots} from '../src/hand-slots.mjs'
 import {loadWeights} from '../src/weights.mjs'
 import { mkdirSync,copyFileSync,readFileSync,writeFileSync,readdirSync } from 'node:fs'
@@ -56,4 +57,4 @@ writeFileSync(target+'hands.js','// Modified for Gesture: load TFLite as data an
  'a.i.GL.makeContextCurrent(g);a.K=a.m.getContext("webgl2")||a.m.getContext("webgl");p.h=4'))
 // Vite fingerprints the active ONNX weights and bundles their matching spec.
 copyFileSync('models/examples.bin','public/runtime/examples.bin')
-writeFileSync('public/runtime/features.js',readFileSync('src/features.js','utf8')+'\nself.loadWeights='+loadWeights.toString()+';\nself.handSlots='+handSlots.toString()+';\nself.GestureFeatures={segment,views,chooseResult,pack};\n')
+writeFileSync('public/runtime/features.js',readFileSync('src/features.js','utf8')+[sampleLight,observeHands,resources].map(fn=>'\nself.'+fn.name+'='+fn.toString()+';').join('')+'\nself.loadWeights='+loadWeights.toString()+';\nself.handSlots='+handSlots.toString()+';\nself.GestureFeatures={segment,views,chooseResult,pack};\n')

@@ -1,4 +1,4 @@
-# Gesture V1.0.4
+# Gesture V1.0.5
 
 **Turn Pakistan Sign Language signs into messages you can review, read and play aloud in English or Urdu.**
 
@@ -24,7 +24,9 @@ At a reception desk, a signer and a staff member may have no shared language. Ge
 
 Start Signing, allow the camera and keep your shoulders and hands visible. If tracking misses a hand, lower both hands for three seconds and choose **Try hand-only tracking**. This loads a second tracker locally and replaces the first one for this session. Both use the same classifier and rejection thresholds.
 
-For troubleshooting, add `?diagnostics=1` to the URL. The local panel shows processing speed, hand counts, tracker status and the last classification. Camera frames and landmarks stay on the device. Share only the diagnostic text if needed.
+For a local report, open [phone diagnostics](https://meetgesture.netlify.app/?diagnostics=1) or add `?debug=1`. Hold a hand fully in frame at arm’s length, sign once and lower both hands. Repeat with hand-only tracking if needed. Diagnostics also offer **Try CPU tracking** after the switch. This requests CPU inference in the existing canvas compatibility path, which still needs a working graphics context.
+
+Choose **Stop camera and run self-test** to end the capture and test the active tracker and classifier independently. The current unfinished sign is discarded. **Copy report** copies measurements without camera images, coordinates, device identifiers, signed words or message text. No report is sent automatically. See [evaluation](FEASIBILITY.md#mobile-candidate) for the fields and test limits.
 
 ## System architecture
 

@@ -1,3 +1,4 @@
+import {observeHands,sampleLight,resources} from './measure.mjs'
 import {handSlots} from './hand-slots.mjs'
 import {loadWeights} from './weights.mjs'
 import {signs} from './lexicon.mjs'
@@ -19,9 +20,12 @@ function script(src:string){
  return new Promise<void>((ok,fail)=>{const s=document.createElement('script');s.src=src;s.onload=()=>ok();s.onerror=()=>fail(Error('Could not load '+src));document.head.append(s)})
 }
 const runtime='/runtime/vision-v1/'
+export const diagnostics=['diagnostics','debug'].some(key=>new URLSearchParams(location.search).get(key)==='1')
+export const modelStatus={state:'not started',cache:''}
 let cached:Promise<any>|undefined
 export function initModel(){
  return cached??=(async()=>{
+  modelStatus.state='loading';modelStatus.cache=''
   if(spec.width!==signs.length||spec.scope.length!==spec.width||
    !spec.scope.every((s,i)=>s.id===signs[i].id&&s.slot===i&&spec.thresholds[i]>=spec.threshold)){
    throw Error('Recognition catalog and model do not match')
@@ -31,7 +35,7 @@ export function initModel(){
   module.rel='modulepreload';module.href=runtime+'ort-wasm-simd-threaded.mjs'
   document.head.append(module)
   const [weights,binary]=await Promise.all([
-   loadWeights(modelUrl,'34caf5c1df9d1ecd2c97721910dffa8da8135aed907363d1720b1dbd853aa29d'),
+   loadWeights(modelUrl,'34caf5c1df9d1ecd2c97721910dffa8da8135aed907363d1720b1dbd853aa29d',(bytes:number)=>{modelStatus.cache='classifier verified cache '+bytes+'B'}),
    fetch(runtime+'ort-wasm-simd-threaded.wasm').then(r=>{if(!r.ok)throw Error('Runtime unavailable');return r.arrayBuffer()}),
    window.GestureFeatures||script('/runtime/features.js'),
    window.ort||script(runtime+'ort.wasm.min.js')
@@ -40,17 +44,23 @@ export function initModel(){
   window.ort.env.wasm.numThreads=1
   window.ort.env.wasm.wasmPaths=location.origin+runtime
   window.ort.env.wasm.wasmBinary=new Uint8Array(binary)
-  try{return await window.ort.InferenceSession.create(new Uint8Array(weights),{executionProviders:['wasm']})}
+  modelStatus.state='creating WASM session'
+  try{
+   const model=await window.ort.InferenceSession.create(new Uint8Array(weights),{executionProviders:['wasm']})
+   modelStatus.state='ready'
+   return model
+  }
   finally{delete window.ort.env.wasm.wasmBinary}
- })().catch(e=>{cached=undefined;throw e})
+ })().catch(e=>{modelStatus.state='failed · '+(modelStatus.state==='loading'?'asset load or integrity':'WASM session');cached=undefined;throw e})
 }
-export async function classify(rows:Row[]):Promise<Decision>{
+export async function classify(rows:Row[],onRun?:()=>void):Promise<Decision>{
  const model=await initModel(),features=window.GestureFeatures
  const {active,error}=features.segment(rows)
  if(!active)return {label:'unknown',reason:error||'coverage',score:0}
  const oriented=normalizeHand(active)
  const vectors=features.views(oriented)
  const X=new window.ort.Tensor('float32',vectors,[3,952])
+ onRun?.()
  const s=await model.run({X})
  if(s.scores.data.length!==3*spec.width)throw Error('Incorrect classifier output size')
  const decision=features.chooseResult(oriented,s.scores.data,spec.scope)
@@ -64,7 +74,7 @@ export async function classify(rows:Row[]):Promise<Decision>{
  return decision
 }
 // The latest partial may be dropped. Completed segments always resolve in order.
-export function session(report:(decision:Decision,final:boolean,ms:number)=>void,fail:()=>void){
+export function session(report:(decision:Decision,final:boolean,ms:number)=>void,fail:()=>void,onRun?:()=>void){
  let queue=Promise.resolve(),busy=false,stopped=false
  let group=-1,previous=''
  const splitter=sequence((rows:Row[],final:boolean,id:number,span:number)=>{
@@ -72,7 +82,7 @@ export function session(report:(decision:Decision,final:boolean,ms:number)=>void
   busy=true
   queue=queue.then(async()=>{
    if(stopped||(!final&&splitter.revision!==id))return
-   const t=performance.now(),result=await classify(rows)
+   const t=performance.now(),result=await classify(rows,onRun)
    if(final&&group===span&&previous===result.label)return
    if(final&&result.label!=='unknown'){group=span;previous=result.label}
    if(!stopped&&(final||splitter.revision===id))report(result,final,performance.now()-t)
@@ -81,7 +91,9 @@ export function session(report:(decision:Decision,final:boolean,ms:number)=>void
  return {push:splitter.push,reset:splitter.reset,get count(){return splitter.count},finish:()=>{splitter.finish();return queue},cancel:()=>{stopped=true}}
 }
 export class Tracker{
- constructor(readonly handsOnly=false){}
+ constructor(readonly handsOnly=false,private direct=false){}
+ stats=diagnostics?{seen:0,skipped:0,sent:0,ms:0,clock:0,dimensions:'—',next:0,source:'—',input:'—',samples:0,changes:0,previewChanges:0,flat:0,lastBox:'',boxes:[] as string[],raw:0,files:'',fallback:''}:undefined
+ private inspect=false
  worker?:Worker
  sequence=0
  pending=new Map<number,{resolve:(x:any)=>void;reject:(e:Error)=>void}>()
@@ -118,6 +130,7 @@ export class Tracker{
  start(){return this.starting??=this.initialize()}
  private async initialize(){
   try{
+   if(this.direct)return this.compatibility()
    if(!window.OffscreenCanvas||!window.Worker)throw Error('Worker unsupported')
    const w=this.worker=new Worker(this.handsOnly?'/tracker.js?hands':'/tracker.js')
    w.onmessage=({data})=>{
@@ -132,6 +145,7 @@ export class Tracker{
    blank.getContext('2d')!.fillRect(0,0,640,480)
    await this.request(blank.transferToImageBitmap(),0)
   }catch{
+   if(this.stats)this.stats.fallback='worker initialization'
    await this.compatibility()
   }
  }
@@ -149,27 +163,30 @@ export class Tracker{
   mp.setOptions(this.handsOnly?
    {selfieMode:false,modelComplexity:1,maxNumHands:2,minDetectionConfidence:.4,minTrackingConfidence:.4,useCpuInference:true}:
    {selfieMode:false,modelComplexity:1,smoothLandmarks:true,minDetectionConfidence:.4,minTrackingConfidence:.4,enableSegmentation:false,refineFaceLandmarks:false})
-  mp.onResults((r:unknown)=>{this.last=window.GestureFeatures.pack(this.handsOnly?handSlots(r):r)})
+  mp.onResults((r:unknown)=>{
+   if(this.inspect&&this.stats)this.stats.boxes=observeHands(r,this.handsOnly)
+   this.last=window.GestureFeatures.pack(this.handsOnly?handSlots(r):r)
+  })
   await mp.initialize()
   this.mode=this.handsOnly?'Compatibility · CPU':'Compatibility · WebGL'
  }
  rejectAll(e:Error){this.pending.forEach(p=>p.reject(e));this.pending.clear()}
- request(image?:ImageBitmap,time?:number){
-  return new Promise<{row:Row;ms:number}>((resolve,reject)=>{
+ request(image?:ImageBitmap,time?:number,inspect=false,measure=false){
+  return new Promise<{row:Row;ms:number;boxes?:string[];light?:string;files?:string}>((resolve,reject)=>{
    if(!this.worker||this.stopped){image?.close();reject(Error('Stopped'));return}
    const id=++this.sequence
    // Cold WASM fetch and the first GPU shader compilation can outlast a normal frame.
    const timer=setTimeout(()=>{this.pending.delete(id);reject(Error('Tracking timed out'))},id<=2?90000:8500)
    this.pending.set(id,{resolve:d=>{clearTimeout(timer);resolve(d)},reject:e=>{clearTimeout(timer);reject(e)}})
-   try{this.worker.postMessage({id,image,time},image?[image]:[])}
+   try{this.worker.postMessage({id,image,time,inspect,measure},image?[image]:[])}
    catch{image?.close();this.pending.get(id)?.reject(Error('Frame transfer failed'));this.pending.delete(id)}
   })
  }
- private async bitmap(video:HTMLVideoElement,w:number,h:number){
+ private async bitmap(video:HTMLVideoElement|HTMLCanvasElement,w:number,h:number){
   // Some browsers can transfer a canvas bitmap but reject video or resize options.
   if(!this.buffer&&typeof createImageBitmap==='function'){
    try{
-    const pending=createImageBitmap(video,video.videoWidth===w?{}:{resizeWidth:w,resizeHeight:h})
+    const pending=createImageBitmap(video,('videoWidth' in video?video.videoWidth:video.width)===w?{}:{resizeWidth:w,resizeHeight:h})
     let timer=0
     const timeout=new Promise<never>((_,reject)=>{
      timer=window.setTimeout(()=>{
@@ -188,18 +205,45 @@ export class Tracker{
   c.getContext('2d')!.drawImage(video,0,0,w,h)
   return c.transferToImageBitmap()
  }
- async frame(video:HTMLVideoElement,time:number){
+ async frame(video:HTMLVideoElement|HTMLCanvasElement,time:number,fixture=false){
   const t=performance.now()
-  const scale=Math.min(1,640/Math.max(video.videoWidth,video.videoHeight))
-  const w=Math.round(video.videoWidth*scale),h=Math.round(video.videoHeight*scale)
+  const width='videoWidth' in video?video.videoWidth:video.width
+  const height='videoHeight' in video?video.videoHeight:video.height
+  const scale=Math.min(1,640/Math.max(width,height))
+  const w=Math.round(width*scale),h=Math.round(height*scale)
+  const stats=fixture?undefined:this.stats
+  this.inspect=!!stats
+  const measure=!!stats&&t>=stats.next
+  if(stats){
+   stats.sent++;stats.clock=Math.round(time);stats.dimensions=w+'×'+h
+   if(measure){
+    const light=sampleLight(video)
+    if(stats.samples&&light!==stats.source)stats.previewChanges++
+    stats.next=t+1000;stats.source=light
+   }
+  }
+  const measured=(light?:string)=>{
+   if(!stats||!light)return
+   if(stats.samples&&stats.input!==light)stats.changes++
+   const values=light.split('/')
+   if(values.length===3&&values[0]===values[2])stats.flat++
+   stats.input=light;stats.samples++
+  }
   if(this.worker){
    try{
     const bitmap=await this.bitmap(video,w,h)
     const copy=performance.now()-t
-    const result=await this.request(bitmap,time)
+    const result=await this.request(bitmap,time,!!stats,measure)
+    if(stats){
+     stats.boxes=result.boxes??[]
+     if(result.files)stats.files=result.files
+     measured(result.light)
+    }
     if(result.row?.length!==126)throw Error('Missing landmarks')
     return {...result,copy}
-   }catch{
+   }catch(e){
+    if(fixture)throw e // Never count a different backend as a passing probe.
+    if(stats)stats.fallback='worker frame'
     // A successful blank worker probe does not guarantee transferable live frames.
     await this.compatibility()
    }
@@ -208,6 +252,7 @@ export class Tracker{
   const c=this.compatCanvas??=document.createElement('canvas')
   if(c.width!==w||c.height!==h){c.width=w;c.height=h}
   c.getContext('2d')!.drawImage(video,0,0,w,h)
+  if(measure&&stats){measured(sampleLight(c));stats.files=resources()}
   this.last=undefined
   const copy=performance.now()-t
   await this.mp.send({image:c},time)
@@ -215,9 +260,10 @@ export class Tracker{
   if(row?.length!==126)throw Error('No tracking result')
   return {row,ms:performance.now()-t,copy}
  }
- close(){this.stopped=true;this.rejectAll(Error('Stopped'));this.worker?.terminate();this.mp?.close()}
+ close(){if(this.stopped)return;this.stopped=true;this.rejectAll(Error('Stopped'));this.worker?.terminate();this.mp?.close()}
 }
 export function streamFrames(video:HTMLVideoElement,tracker:Tracker,emit:(r:Row,ts:number)=>void,stats:(s:Perf)=>void,fail:(e:Error)=>void){
+ let pending=Promise.resolve()
  let stopped=false,busy=false,token=0,n=0,ms=0,copy=0,first=performance.now(),frames=0,lastCount=0
  let supports=typeof video.requestVideoFrameCallback==='function'&&typeof video.cancelVideoFrameCallback==='function'
  let lastFrame=performance.now(),dispatched=0
@@ -261,16 +307,19 @@ export function streamFrames(video:HTMLVideoElement,tracker:Tracker,emit:(r:Row,
    stats({camera:Math.round((frames-lastCount)/s),tracking:+(n/s).toFixed(1),latency:Math.round(ms/(n||1)),copy:+(copy/(n||1)).toFixed(1)})
    lastCount=frames;first=now;n=0;copy=0;ms=0
   }
-  if(busy||now-lastDispatch<1000/32)return // Drop stale frames and cap high-refresh devices.
+  const sample=tracker.stats
+  if(sample)sample.seen++
+  if(busy||now-lastDispatch<1000/32){if(sample)sample.skipped++;return} // Drop stale frames and cap high-refresh devices.
   lastDispatch=now
   busy=true;dispatched=performance.now()
   const w=video.videoWidth,h=video.videoHeight
   clock=Math.max(clock+1,videoTime*1000)
-  tracker.frame(video,clock).then(r=>{
+  pending=tracker.frame(video,clock).then(r=>{
    if(stopped||video.videoWidth!==w||video.videoHeight!==h)return
+   if(sample){sample.ms=Math.round(r.ms);if(sample.boxes.length){sample.raw++;sample.lastBox=sample.boxes.join(', ')}}
    n++;ms+=r.ms;copy+=r.copy;emit(r.row,now)
   }).catch(e=>{if(!stopped)fail(e)}).finally(()=>{busy=false})
  }
  next()
- return ()=>{stopped=true;clearInterval(watchdog);if(supports)video.cancelVideoFrameCallback(token);else cancelAnimationFrame(token)}
+ return ()=>{stopped=true;clearInterval(watchdog);if(supports)video.cancelVideoFrameCallback(token);else cancelAnimationFrame(token);return pending}
 }

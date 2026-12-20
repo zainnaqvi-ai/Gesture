@@ -1,6 +1,6 @@
 // Cache only the two large, static model files. A reload may evict them
 // from the HTTP cache. Verify the bytes before using or persisting them.
-export async function loadWeights(url,digest){
+export async function loadWeights(url,digest,onHit=bytes=>{}){
  const checked=async response=>{
   if(!response?.ok)return
   const bytes=await response.arrayBuffer()
@@ -13,7 +13,7 @@ export async function loadWeights(url,digest){
   if(globalThis.crypto?.subtle&&globalThis.caches){
    cache=await caches.open('gesture-weights-v1')
    const hit=await checked(await cache.match(url))
-   if(hit)return hit
+   if(hit){onHit?.(hit.byteLength);return hit}
   }
  }catch{ /* Private browsing or restricted storage. */ }
  const weights=await checked(await fetch(url))
