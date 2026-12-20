@@ -5,11 +5,12 @@ import DesktopCapture,{CameraSwitch as DesktopSwitch} from './desktop/Capture'
 import * as desktop from './desktop/engine'
 
 // Select once so warm-up, capture and disposal always use the same tracker.
-// Some systems advertise touch points even when the only input is a mouse.
-const mouseOnly=matchMedia('(pointer: fine) and (hover: hover)').matches &&
- !matchMedia('(any-pointer: coarse)').matches
-export const restored=!device().mobile && !matchMedia('(pointer: coarse)').matches &&
- (navigator.maxTouchPoints===0 || mouseOnly) &&
+// Touch support alone doesn't identify a phone. A laptop can report touch
+// as primary even while a mouse or trackpad is available. Use screen bounds,
+// never the resizable camera panel, and keep compact touch devices on Tasks.
+const hybrid=Math.min(screen.width,screen.height)>=600 &&
+ matchMedia('(any-pointer: fine)').matches && matchMedia('(any-hover: hover)').matches
+export const restored=(!device().mobile || hybrid) &&
  new URLSearchParams(location.search).get('desktop')!=='v107'
 
 export const {Tracker,initModel}=restored?desktop:shared

@@ -65,6 +65,31 @@ try{
   assert.equal(await p.getByText(/calibrat|please sign again|try again/i).count(),0)
  }
  assert(workers.length>=2)
+ // A touch-capable laptop can report either a coarse or fine primary pointer.
+ // Test cold entry on a narrow window and a resize while the route is active.
+ for(const [width,height,coarse,mouse,desktop] of [
+  [1366,768,true,true,true],[1366,768,false,true,true],
+  [412,915,true,false,false],[915,412,true,true,false],[820,1180,true,false,false]
+ ]){
+  const tab=await browser.newPage({screen:{width,height},viewport:{width:390,height:740},hasTouch:true,reducedMotion:'reduce'})
+  await tab.route('**/api/**',r=>r.fulfill({json:{enabled:false}}))
+  await tab.addInitScript(({coarse,mouse})=>{
+   const media=window.matchMedia.bind(window)
+   const values={'(pointer: coarse)':coarse,'(pointer: fine)':!coarse,'(any-pointer: coarse)':true,
+    '(any-pointer: fine)':mouse,'(any-hover: hover)':mouse}
+   window.matchMedia=query=>{
+    const result=media(query)
+    if(query in values)Object.defineProperty(result,'matches',{value:values[query]})
+    return result
+   }
+  },{coarse,mouse})
+  await tab.goto(url)
+  const route=()=>tab.evaluate(async()=> (await import('/src/camera.ts')).restored)
+  assert.equal(await route(),desktop)
+  await tab.setViewportSize({width:1100,height:650})
+  assert.equal(await route(),desktop)
+  await tab.close()
+ }
  await p.goto(url+'?desktop=v107')
  assert.equal(await p.evaluate(async()=> (await import('/src/camera.ts')).restored),false)
  console.log('Desktop constraints, both green overlays, hand loss, no guide/calibration, debug gating and V1.0.7 rollback passed')

@@ -13,7 +13,7 @@ import {Preferences,usePreferences} from './preferences'
 import {Settings,Learn,About} from './Pages'
 import {diagnostics} from './engine'
 import {Report} from './Diagnostics'
-import {Capture,CameraSwitch,Tracker,initModel,prepareCamera,cameraConstraints} from './camera'
+import {restored,Capture,CameraSwitch,Tracker,initModel,prepareCamera,cameraConstraints} from './camera'
 
 type Page='home'|'sign'|'learn'|'settings'|'about'
 type Source=Promise<MediaStream>
@@ -260,7 +260,7 @@ export default function Studio(){
   </header>
   <main id="main" tabIndex={-1} key={page} inert={entering}>
    {exited&&(!cinema||!welcome)&&page!=='sign'&&<small className="cameraNotice" role="status">{t('Camera off · You left Signing','کیمرہ بند ہے · آپ نے سیکشن بدل دیا')}</small>}
-   {page==='learn'?<Learn/>:page==='settings'?<Settings cloud={voice.cloud} calibrate={diagnostics&&device().calibrate?()=>{
+   {page==='learn'?<Learn/>:page==='settings'?<Settings cloud={voice.cloud} calibrate={diagnostics&&!restored&&device().calibrate?()=>{
     setReview(false);navigate('sign');transition('prompt')
    }:undefined}/>:page==='about'?<About/>:<>
     {!welcome&&<dialog className="consent" data-stage={scene.active?'cinema':undefined} ref={consent} onClose={()=>{if(!source)Tracker.discard()}}

@@ -22,3 +22,10 @@ Two desktop screen recordings supplied camera crops at 10 fps (450 signing frame
 - `src/tracking.mjs` introduced shared presence hysteresis and capture gating.
 - `src/sequence.mjs` added an external visibility input and a still-palm detector.
 - `src/style.css` added diagnostic controls, calibration spacing and mobile camera sizing.
+
+
+## Local desktop recovery · 2026-12-20
+
+- [x] Reproduced the shared route on a 1366×768 hybrid. Route by screen and pointer capabilities at entry. Desktop V1.0.1 and current Holistic returned identical landmarks on 678 synchronized frames across six clips.
+- [x] Signing UI replay of saved tracker rows plus six labelled examples accepted 5/6 examples before and 6/6 after. All 1,209 archived decisions unchanged. Build and 115 tests passed.
+- [ ] Physical webcam approval pending. Four dictionary videos were rejected on both pipelines. The old camera crop did not reproduce the recorded Doctor and Need pair. No accuracy claim.
