@@ -36,3 +36,10 @@ Two desktop screen recordings supplied camera crops at 10 fps (450 signing frame
 - [x] Recovered V1.0.1 (9e9e8ca) desktop signing, including blue/green landmarks, camera startup, Holistic worker, original loader, segmentation and feedback. Desktop now uses Version B directly. Both / and /?desktop=original loaded the same build, camera constraints, Holistic and ONNX assets. Desktop query switches are retired.
 - [x] Two local builds agreed on 162 camera replay frames, 18 ONNX calls, six labelled examples, six unrelated movements and idle/frozen controls. 115 tests and 1,209 archived decisions passed.
 - [x] User approved Version B on a physical webcam. Verified the default desktop URL loads its Holistic worker, ONNX runtime and original signing interface. Mobile routing checks passed.
+
+
+## Wide touchscreen recovery · 2026-12-20
+
+- [x] Reproduced mobileFeed on both prior defaults at 1536×864 with coarse input only. Screen or workspace widths of 1280 CSS pixels and above now use desktop at entry.
+- [x] Fresh default matched the isolated f4dc493 desktop=original worktree. Identical rendered screenshots with labelled fixtures, 1360×567 card, 756 px video, original controls. Separate replay matched all 162 landmark rows and 18 ONNX calls.
+- [ ] Physical confirmation on the new port remains pending.

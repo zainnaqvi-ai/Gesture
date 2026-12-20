@@ -6,6 +6,16 @@ const url=process.env.GESTURE_DEV||'http://127.0.0.1:5180/'
 try{
  const p=await browser.newPage({reducedMotion:'reduce',viewport:{width:1360,height:840}})
  await p.route('**/api/**',r=>r.fulfill({json:{enabled:false}}))
+ // Reproduce the reported wide, touch-only desktop before loading Studio.
+ await p.addInitScript(()=>{
+  const media=window.matchMedia.bind(window)
+  window.matchMedia=q=>{
+   const result=media(q)
+   if(q.includes('pointer:')||q.includes('hover:'))
+    Object.defineProperty(result,'matches',{value:q.includes('coarse')||q.includes('hover: none')})
+   return result
+  }
+ })
  const workers=[]
  await p.route('**/desktop/tracker.js',r=>{
   workers.push(r.request().url())
@@ -44,6 +54,12 @@ try{
   await p.getByRole('button',{name:'Start Signing'}).click()
   await p.getByRole('button',{name:'Allow camera access'}).click()
   await p.getByRole('button',{name:'Finish signing'}).waitFor({timeout:15000})
+  assert.equal(await p.locator('.mobileFeed').count(),0)
+  assert.match(await p.locator('.controls').innerText(),/Lower your hands between signs/)
+  assert(await p.locator('.camera').evaluate(el=>{
+   const v=el.querySelector('video')
+   return getComputedStyle(v).objectFit==='contain' && el.clientWidth>el.clientHeight*v.videoWidth/v.videoHeight
+  }))
   assert.deepEqual(await p.evaluate(()=>window.constraints),{video:{width:{ideal:640},height:{ideal:480},aspectRatio:{ideal:4/3},facingMode:{ideal:'user'},frameRate:{ideal:30}},audio:false})
   for(const side of [0,1,2]){
    await p.waitForFunction(side=>{
@@ -68,7 +84,7 @@ try{
  // A touch-capable laptop can report either a coarse or fine primary pointer.
  // Test cold entry on a narrow window and a resize while the route is active.
  for(const [width,height,coarse,mouse,desktop,hover=mouse&&!coarse] of [
-  [1366,768,true,true,true],[1366,768,true,false,true,true],[1366,768,false,true,true],
+  [1536,864,true,false,true],[1366,768,true,false,true],[1366,768,true,true,true],[1366,768,true,false,true,true],[1366,768,false,true,true],
   [412,915,true,false,false],[915,412,true,true,false],[820,1180,true,false,false]
  ]){
   const tab=await browser.newPage({screen:{width,height},viewport:{width:390,height:740},hasTouch:true,reducedMotion:'reduce'})

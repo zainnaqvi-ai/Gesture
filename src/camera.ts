@@ -5,13 +5,13 @@ import DesktopCapture,{CameraSwitch as DesktopSwitch} from './desktop/Capture'
 import * as desktop from './desktop/engine'
 
 // Select once so warm-up, capture and disposal always use the same tracker.
-// Touch support alone doesn't identify a phone. A laptop can report touch
-// as primary even while a mouse or trackpad is available. Use screen bounds,
-// never the resizable camera panel, and keep compact touch devices on Tasks.
+// A wide touchscreen can advertise only a coarse pointer and no hover.
+// Keep desktop capture even in a narrow window on that screen. If screen
+// dimensions are restricted, a wide workspace is sufficient at entry.
+const wideDisplay=Math.max(screen.width,innerWidth)>=1280
 const desktopInput=Math.min(screen.width,screen.height)>=600 &&
  (matchMedia('(any-pointer: fine)').matches || matchMedia('(any-hover: hover)').matches)
-// Only the mobile profile uses the shared tracker. Desktop always runs Version B.
-export const restored=desktopInput || !device().mobile
+export const restored=wideDisplay || desktopInput || !device().mobile
 
 export const initModel=restored?desktop.initModel:shared.initModel
 export const Capture=restored?DesktopCapture:SharedCapture
