@@ -1,3 +1,4 @@
+import {loadWeights} from './weights.mjs'
 import {signs} from './lexicon.mjs'
 import spec from '../models/forty-spec.json'
 import modelUrl from '../models/forty.onnx?url'
@@ -16,6 +17,7 @@ declare global{
 function script(src:string){
  return new Promise<void>((ok,fail)=>{const s=document.createElement('script');s.src=src;s.onload=()=>ok();s.onerror=()=>fail(Error('Could not load '+src));document.head.append(s)})
 }
+const runtime='/runtime/vision-v1/'
 let cached:Promise<any>|undefined
 export function initModel(){
  return cached??=(async()=>{
@@ -23,15 +25,22 @@ export function initModel(){
    !spec.scope.every((s,i)=>s.id===signs[i].id&&s.slot===i&&spec.thresholds[i]>=spec.threshold)){
    throw Error('Recognition catalog and model do not match')
   }
-  const [weights]=await Promise.all([
-   fetch(modelUrl).then(r=>{if(!r.ok)throw Error('Model unavailable');return r.arrayBuffer()}),
+  // Start the WASM download with the weights, not after session creation.
+  const module=document.createElement('link')
+  module.rel='modulepreload';module.href=runtime+'ort-wasm-simd-threaded.mjs'
+  document.head.append(module)
+  const [weights,binary]=await Promise.all([
+   loadWeights(modelUrl,'34caf5c1df9d1ecd2c97721910dffa8da8135aed907363d1720b1dbd853aa29d'),
+   fetch(runtime+'ort-wasm-simd-threaded.wasm').then(r=>{if(!r.ok)throw Error('Runtime unavailable');return r.arrayBuffer()}),
    window.GestureFeatures||script('/runtime/features.js'),
-   window.ort||script('/runtime/ort.wasm.min.js')
+   window.ort||script(runtime+'ort.wasm.min.js')
   ])
   window.spec=spec
   window.ort.env.wasm.numThreads=1
-  window.ort.env.wasm.wasmPaths=location.origin+'/runtime/'
-  return await window.ort.InferenceSession.create(new Uint8Array(weights),{executionProviders:['wasm']})
+  window.ort.env.wasm.wasmPaths=location.origin+runtime
+  window.ort.env.wasm.wasmBinary=new Uint8Array(binary)
+  try{return await window.ort.InferenceSession.create(new Uint8Array(weights),{executionProviders:['wasm']})}
+  finally{delete window.ort.env.wasm.wasmBinary}
  })().catch(e=>{cached=undefined;throw e})
 }
 export async function classify(rows:Row[]):Promise<Decision>{
@@ -78,7 +87,32 @@ export class Tracker{
  mp:any
  last?:Row
  mode='Worker · WebGL'
- async start(warming?:()=>void){
+ private buffer?:OffscreenCanvas
+ private compatCanvas?:HTMLCanvasElement
+ private starting?:Promise<void>
+ private static spare?:Tracker
+ private static expiry=0
+ // Prepare one blank worker during the consent transition. No media is requested.
+ static prepare(){
+  if(Tracker.spare||!window.OffscreenCanvas||!window.Worker||document.hidden)return
+  const t=Tracker.spare=new Tracker()
+  Tracker.expiry=window.setTimeout(Tracker.discard,30000)
+  t.start().catch(()=>{if(Tracker.spare===t)Tracker.discard()})
+ }
+ static take(){
+  clearTimeout(Tracker.expiry)
+  const t=Tracker.spare??new Tracker()
+  Tracker.spare=undefined
+  return t
+ }
+ static discard(){
+  clearTimeout(Tracker.expiry)
+  const t=Tracker.spare
+  Tracker.spare=undefined
+  t?.close()
+ }
+ start(){return this.starting??=this.initialize()}
+ private async initialize(){
   try{
    if(!window.OffscreenCanvas||!window.Worker)throw Error('Worker unsupported')
    const w=this.worker=new Worker('/tracker.js')
@@ -89,23 +123,25 @@ export class Tracker{
    }
    w.onerror=e=>{this.rejectAll(Error(e.message||'Worker failed'))}
    await this.request()
-   warming?.()
    // Warm up on a blank frame so initialization errors happen before recording.
    const blank=new OffscreenCanvas(640,480)
    blank.getContext('2d')!.fillRect(0,0,640,480)
    await this.request(blank.transferToImageBitmap(),0)
-  }catch(e){
-   this.worker?.terminate();this.worker=undefined
-   if(this.stopped)throw e
-   console.warn('Using main-thread compatibility mode',e)
-   this.mode='Compatibility · WebGL'
-   if(!window.Holistic)await script('/runtime/holistic.js')
-   if(this.stopped)throw Error('Stopped')
-   const mp=this.mp=new window.Holistic({locateFile:(name:string)=>'/runtime/'+name})
-   mp.setOptions({selfieMode:false,modelComplexity:1,smoothLandmarks:true,minDetectionConfidence:.4,minTrackingConfidence:.4,enableSegmentation:false,refineFaceLandmarks:false})
-   mp.onResults((r:unknown)=>{this.last=window.GestureFeatures.pack(r)})
-   await mp.initialize()
+  }catch{
+   await this.compatibility()
   }
+ }
+ private async compatibility(){
+  this.worker?.terminate();this.worker=undefined
+  this.buffer=undefined
+  if(this.stopped)throw Error('Stopped')
+  this.mode='Compatibility · WebGL'
+  if(!window.Holistic)await script(runtime+'holistic.js')
+  if(this.stopped)throw Error('Stopped')
+  const mp=this.mp=new window.Holistic({locateFile:(name:string)=>runtime+name})
+  mp.setOptions({selfieMode:false,modelComplexity:1,smoothLandmarks:true,minDetectionConfidence:.4,minTrackingConfidence:.4,enableSegmentation:false,refineFaceLandmarks:false})
+  mp.onResults((r:unknown)=>{this.last=window.GestureFeatures.pack(r)})
+  await mp.initialize()
  }
  rejectAll(e:Error){this.pending.forEach(p=>p.reject(e));this.pending.clear()}
  request(image?:ImageBitmap,time?:number){
@@ -115,32 +151,76 @@ export class Tracker{
    // Cold WASM fetch and the first GPU shader compilation can outlast a normal frame.
    const timer=setTimeout(()=>{this.pending.delete(id);reject(Error('Tracking timed out'))},id<=2?90000:8500)
    this.pending.set(id,{resolve:d=>{clearTimeout(timer);resolve(d)},reject:e=>{clearTimeout(timer);reject(e)}})
-   this.worker.postMessage({id,image,time},image?[image]:[])
+   try{this.worker.postMessage({id,image,time},image?[image]:[])}
+   catch{image?.close();this.pending.get(id)?.reject(Error('Frame transfer failed'));this.pending.delete(id)}
   })
+ }
+ private async bitmap(video:HTMLVideoElement,w:number,h:number){
+  // Some browsers can transfer a canvas bitmap but reject video or resize options.
+  if(!this.buffer&&typeof createImageBitmap==='function'){
+   try{
+    const image=await createImageBitmap(video,video.videoWidth===w?{}:{resizeWidth:w,resizeHeight:h})
+    if(image.width===w&&image.height===h)return image
+    image.close()
+   }catch{ /* Use the same oriented video pixels via 2D canvas. */ }
+  }
+  if(this.stopped)throw Error('Stopped')
+  const c=this.buffer??=new OffscreenCanvas(w,h)
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+  c.getContext('2d')!.drawImage(video,0,0,w,h)
+  return c.transferToImageBitmap()
  }
  async frame(video:HTMLVideoElement,time:number){
   const t=performance.now()
+  const scale=Math.min(1,640/Math.max(video.videoWidth,video.videoHeight))
+  const w=Math.round(video.videoWidth*scale),h=Math.round(video.videoHeight*scale)
   if(this.worker){
-   const w=video.videoWidth,h=video.videoHeight,scale=Math.min(1,640/Math.max(w,h))
-   const bitmap=await createImageBitmap(video,scale<1?{resizeWidth:Math.round(w*scale),resizeHeight:Math.round(h*scale)}:{})
-   const copy=performance.now()-t
-   return {...await this.request(bitmap,time),copy}
+   try{
+    const bitmap=await this.bitmap(video,w,h)
+    const copy=performance.now()-t
+    const result=await this.request(bitmap,time)
+    if(result.row?.length!==126)throw Error('Missing landmarks')
+    return {...result,copy}
+   }catch{
+    // A successful blank worker probe does not guarantee transferable live frames.
+    await this.compatibility()
+   }
   }
-  await this.mp.send({image:video},time)
-  return {row:this.last!,ms:performance.now()-t,copy:0}
+  if(this.stopped)throw Error('Stopped')
+  const c=this.compatCanvas??=document.createElement('canvas')
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+  c.getContext('2d')!.drawImage(video,0,0,w,h)
+  this.last=undefined
+  const copy=performance.now()-t
+  await this.mp.send({image:c},time)
+  const row=this.last as Row|undefined
+  if(row?.length!==126)throw Error('No tracking result')
+  return {row,ms:performance.now()-t,copy}
  }
  close(){this.stopped=true;this.rejectAll(Error('Stopped'));this.worker?.terminate();this.mp?.close()}
 }
 export function streamFrames(video:HTMLVideoElement,tracker:Tracker,emit:(r:Row,ts:number)=>void,stats:(s:Perf)=>void,fail:(e:Error)=>void){
  let stopped=false,busy=false,token=0,n=0,ms=0,copy=0,first=performance.now(),frames=0,lastCount=0
- const supports=typeof video.requestVideoFrameCallback==='function'
+ let supports=typeof video.requestVideoFrameCallback==='function'&&typeof video.cancelVideoFrameCallback==='function'
+ let lastFrame=performance.now()
+ // A playing stream can stall video callbacks. Switch once to the media clock.
+ const watchdog=window.setInterval(()=>{
+  const elapsed=performance.now()-lastFrame
+  if(stopped||video.paused||document.hidden)return
+  if(supports&&elapsed>500){
+   video.cancelVideoFrameCallback(token)
+   supports=false
+   next()
+  }else if(elapsed>8500&&!busy)fail(Error('Camera frames stalled'))
+ },300)
  const next=()=>{token=supports?video.requestVideoFrameCallback(tick):requestAnimationFrame(t=>tick(t))}
  let prev=-1,lastDispatch=-Infinity
  function tick(now:number,meta?:VideoFrameCallbackMetadata){
   if(stopped)return
   next()
   const videoTime=meta?.mediaTime??video.currentTime
-  if(videoTime===prev||video.readyState<2)return
+  if(videoTime<=prev||video.readyState<2||!video.videoWidth||!video.videoHeight)return
+  lastFrame=performance.now()
   if(prev<0&&meta)lastCount=meta.presentedFrames-1
   prev=videoTime;frames=meta?.presentedFrames??frames+1
   if(now-first>=1000){
@@ -157,5 +237,5 @@ export function streamFrames(video:HTMLVideoElement,tracker:Tracker,emit:(r:Row,
   }).catch(e=>{if(!stopped)fail(e)}).finally(()=>{busy=false})
  }
  next()
- return ()=>{stopped=true;if(supports)video.cancelVideoFrameCallback(token);else cancelAnimationFrame(token)}
+ return ()=>{stopped=true;clearInterval(watchdog);if(supports)video.cancelVideoFrameCallback(token);else cancelAnimationFrame(token)}
 }

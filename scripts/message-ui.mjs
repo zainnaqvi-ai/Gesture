@@ -52,17 +52,21 @@ try{
  })
  await p.route('**/src/engine.ts*',r=>r.fulfill({contentType:'application/javascript',body:`
   export const initModel=async()=>{}
-  export class Tracker {async start(){} close(){}}
-  export function streamFrames(){return ()=>{}}
+  export class Tracker {static prepare(){} static discard(){} static take(){return new Tracker()} async start(){} close(){}}
+  export function streamFrames(v,t,emit){emit(new Float32Array(126),performance.now());return ()=>{}}
   export function session(report){
    window.simulate=ids=>ids.forEach(label=>report({label},true,1))
-   return {finish:async()=>{},cancel(){}}
+   return {push(){},finish:async()=>{},cancel(){}}
   }`}))
  await p.addInitScript(()=>{
   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{
    const c=document.createElement('canvas')
-   c.getContext('2d').fillRect(0,0,200,100)
-   return c.captureStream(10)
+   const stream=c.captureStream(10)
+   const timer=setInterval(()=>{
+    if(!stream.active){clearInterval(timer);return}
+    c.getContext('2d').fillRect(0,0,200,100)
+   },100)
+   return stream
   }})
  })
  const main=p.locator('.review>.result'),modal=p.locator('dialog[open] .result')
@@ -207,8 +211,11 @@ try{
   for(const ui of ['en','ur']){
    const ur=ui==='ur'
    for(const [issue,english,urdu] of [
-    ['offline','AI composition is unavailable','فی الحال عبارت'],
-    ['proxy','AI composition is unavailable','فی الحال عبارت'],
+    ['offline','AI provider is unavailable','سروس دستیاب نہیں'],
+    ['proxy','Composition is busy','سروس مصروف'],
+    ['credentials','denied access','رسائی نہیں'],
+    ['configuration','not configured','ترتیبات مکمل نہیں'],
+    ['network','Could not connect','رابطہ نہیں ہو سکا'],
     ['timeout','timed out','وقت ختم'],
     ['malformed','unreadable','پڑھا نہیں'],
     ['rate','Too many requests','کچھ دیر بعد'],

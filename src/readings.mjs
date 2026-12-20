@@ -81,6 +81,14 @@ function organize(base,merge,assist,personal){
   }
   out.push(base[i++])
  }
+ // Object-first bindings become clauses during this pass. Coordinate only
+ // adjacent, unambiguous predicates with the same subject, in evidence order.
+ for(let i=1;i<out.length;i++){
+  const a=out[i-1],b=out[i]
+  if(a.joined||b.joined||!(a.kind||b.kind)||a.items||b.items)continue
+  const pair=canJoin(a,b)?[a,b]:canJoin(b,a)?[b,a]:null
+  if(pair)out.splice(i-1,2,{...combined(...pair),ids:[...a.ids,...b.ids],kind:'shared subject'})
+ }
  return out
 }
 const groups=plan=>plan.map(c=>c.ids)
@@ -206,6 +214,10 @@ function need(c,text,lang,omitSubject=false){
  const id=c.ids.find(id=>objects[id])
  if(!id||!c.ids.includes('need')||c.ids.length>3)return false
  const [en,ur]=objects[id]
+ // Indefinite mass nouns introduce no count, container or ownership.
+ if(['water','shampoo','help'].includes(id)){
+  text=lang?text.replace('کچھ '+ur,ur):text.replace('some '+en,en)
+ }
  if(lang){
   const who=plural?'ہمیں':listener?'آپ کو':'مجھے'
   for(const noun of new Set([ur,...(id==='tissue'?['ٹشو']:[])])){
@@ -324,11 +336,11 @@ function grounded(c,s,lang){
   if(pieces.length!==2)return false
   const [left,right]=pieces
   const coordinated=lang?text.includes(' اور '):text.includes(' and ')
-  const assistance=(part,omit=false)=>c.assistance&&request(b,part,lang)||need(b,part,lang,omit)||c.assistance&&!lang&&
+  const assistance=(part,omit=false)=>a.ids.includes('hungry')&&request(b,part,lang)||need(b,part,lang,omit)||c.assistance&&!lang&&
    /^(i )?(?:need|require|could use) (?:some )?(?:help|assistance)$/.test(part)&&(omit||part.startsWith('i '))
   if(grounded(a,left,lang)&&assistance(right,coordinated))return true
   if(assistance(left)&&grounded(a,right,lang))return true
-  if(c.assistance&&coordinated&&assistance(left)&&
+  if(a.intent&&a.ids.includes('hungry')&&coordinated&&assistance(left)&&
      (lang?['بھوک لگی ہے','بھوک لگ رہی ہے'].includes(right):['am hungry','feel hungry'].includes(right)))return true
   if(!coordinated)return false
   if(!a.ids.includes('need'))return false
@@ -455,7 +467,7 @@ function bind(c,proof,plan,rank){
  const groupEvidence=groups(plan).map(group=>group.map(()=>proof.evidenceIds[offset++]))
  const review={
   merged:plan.some(c=>c.merged),assistance:plan.some(c=>c.assistance),
-  list:plan.some(c=>c.items),personal:plan.some(c=>c.intent)
+  list:plan.some(c=>c.items),personal:plan.some(c=>c.intent||c.joined?.some(p=>p.intent))
  }
  const key=JSON.stringify([plan.flatMap(g=>g.joined&&!g.assistance?g.joined.map(part=>part.ids):[g.ids]),scope,decoded.relation])
  return {rank,key,value:{...render(sentences,'verified'),sentences,parts:sentences,groups:groups(plan),groupEvidence,review,scope,spokenIds,...proof}}

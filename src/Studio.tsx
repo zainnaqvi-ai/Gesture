@@ -10,7 +10,7 @@ import {HandOff,Mark,Sculpture,Quality,rememberSurface} from './Visuals'
 import {useSpeech,type Phrase} from './speech'
 import {Preferences,usePreferences} from './preferences'
 import {Settings,Learn,About} from './Pages'
-import {initModel} from './engine'
+import {initModel,Tracker} from './engine'
 import Capture,{CameraSwitch} from './Capture'
 
 type Page='home'|'sign'|'learn'|'settings'|'about'
@@ -75,7 +75,10 @@ export default function Studio(){
   if(pending)clearMessage()
   if(next!=='sign')setCameraError(undefined)
   if(next==='sign'&&(page==='home'||!review)){
-   if(!spatial)warm()
+   if(page==='home'&&!(navigator as Navigator&{connection?:{saveData:boolean}}).connection?.saveData){
+    warm()
+    Tracker.prepare()
+   }
    if(cinema&&page==='home'){
     setReview(false);setExited(false)
     scene.start()
@@ -107,9 +110,20 @@ export default function Studio(){
   clearMessage()
   const camera=navigator.mediaDevices?.getUserMedia?.({video:{width:{ideal:640},height:{ideal:480},aspectRatio:{ideal:4/3},facingMode:{ideal:'user'},frameRate:{ideal:30}},audio:false})??Promise.reject(Error('Camera unavailable'))
   camera.catch(()=>{})
-  if(spatial)warm()
   capture(camera)
  }
+ useEffect(()=>{
+  const hidden=()=>{if(document.hidden)Tracker.discard()}
+  document.addEventListener('visibilitychange',hidden)
+  window.addEventListener('pagehide',Tracker.discard)
+  window.addEventListener('blur',Tracker.discard)
+  return ()=>{
+   document.removeEventListener('visibilitychange',hidden)
+   window.removeEventListener('pagehide',Tracker.discard)
+   window.removeEventListener('blur',Tracker.discard)
+   if(page==='sign')Tracker.discard()
+  }
+ },[page])
  const warm=()=>{if(!(navigator as Navigator&{connection?:{saveData:boolean}}).connection?.saveData)initModel().catch(()=>{})}
  function remove(i:number){clearMessage();edit(list=>list.filter((_,k)=>k!==i))}
  const finish=()=>{capture(undefined);setReview(true)}
@@ -127,7 +141,10 @@ export default function Studio(){
   try{
    const r=await fetch('/api/compose',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids}),signal:ctrl.signal})
    // A proxy or local request limiter is not evidence of a provider rate limit.
-   if(!r.ok)throw Error()
+   if(!r.ok){
+    issue=r.status===429?'busy':[408,504].includes(r.status)?'timeout':'route'
+    throw Error()
+   }
    issue='malformed'
    const result=await r.json()
    if(!verifyResponse(result,ids,clarify,import.meta.env.DEV))throw Error()
@@ -198,7 +215,16 @@ export default function Studio(){
  }
  function notice(problem?:string,speech=false){
   if(speech&&problem==='local')return t('Using a local Urdu voice.','مقامی اردو آواز استعمال ہو رہی ہے۔')
-  const reason=problem==='truncated'?t('AI composition stopped before completion.','اے آئی کی عبارت مکمل نہیں ہوئی۔'):problem==='quota'?t('Usage allowance exhausted.','استعمال کی حد ختم ہو گئی ہے۔'):problem==='rate'?t('Too many requests. Try again shortly.','کچھ دیر بعد دوبارہ کوشش کریں۔'):problem==='length'?t('Message too long for cloud speech.','آن لائن آواز کے لیے پیغام بہت طویل ہے۔'):problem==='grounding'?t('Wording could not be verified.','عبارت کی تصدیق نہیں ہو سکی۔'):problem==='timeout'?t('AI composition timed out.','عبارت بنانے کا وقت ختم ہو گیا۔'):problem==='malformed'?t('AI returned an unreadable response.','اے آئی کا جواب پڑھا نہیں جا سکا۔'):speech?t('Cloud voice unavailable.','آن لائن آواز دستیاب نہیں۔'):t('AI composition is unavailable right now.','اے آئی فی الحال عبارت نہیں بنا سکتی۔')
+  const composition:Record<string,string>={
+   configuration:t('AI composition is not configured.','اے آئی کی ترتیبات مکمل نہیں ہیں۔'),
+   credentials:t('The AI service denied access.','اے آئی سروس نے رسائی نہیں دی۔'),
+   plan:t('The AI service plan is unavailable.','اے آئی سروس کا پلان دستیاب نہیں ہے۔'),
+   busy:t('Composition is busy. Try again shortly.','سروس مصروف ہے۔ کچھ دیر بعد دوبارہ کوشش کریں۔'),
+   route:t('The composition service could not handle the request.','سروس درخواست پر کارروائی نہیں کر سکی۔'),
+   network:t('Could not connect to the composition service.','عبارت کی سروس سے رابطہ نہیں ہو سکا۔'),
+   offline:t('The AI provider is unavailable.','اے آئی سروس دستیاب نہیں ہے۔')
+  }
+  const reason=!speech&&problem&&Object.hasOwn(composition,problem)?composition[problem]:problem==='truncated'?t('AI composition stopped before completion.','اے آئی کی عبارت مکمل نہیں ہوئی۔'):problem==='quota'?t('Usage allowance exhausted.','استعمال کی حد ختم ہو گئی ہے۔'):problem==='rate'?t('Too many requests. Try again shortly.','کچھ دیر بعد دوبارہ کوشش کریں۔'):problem==='length'?t('Message too long for cloud speech.','آن لائن آواز کے لیے پیغام بہت طویل ہے۔'):problem==='grounding'?t('Wording could not be verified.','عبارت کی تصدیق نہیں ہو سکی۔'):problem==='timeout'?t('AI composition timed out.','عبارت بنانے کا وقت ختم ہو گیا۔'):problem==='malformed'?t('AI returned an unreadable response.','اے آئی کا جواب پڑھا نہیں جا سکا۔'):speech?t('Cloud voice unavailable.','آن لائن آواز دستیاب نہیں۔'):t('AI composition is unavailable right now.','اے آئی فی الحال عبارت نہیں بنا سکتی۔')
   return reason+' '+(speech?t('Using local Urdu.','مقامی اردو آواز استعمال ہو رہی ہے۔'):t('Showing recognized signs only.','صرف شناخت شدہ اشارے دکھائے جا رہے ہیں۔'))
  }
  const origin=answer?.problem?notice(answer.problem):''
@@ -232,7 +258,7 @@ export default function Studio(){
   <main id="main" tabIndex={-1} key={page} inert={entering}>
    {exited&&(!cinema||!welcome)&&page!=='sign'&&<small className="cameraNotice" role="status">{t('Camera off · You left Signing','کیمرہ بند ہے · آپ نے سیکشن بدل دیا')}</small>}
    {page==='learn'?<Learn/>:page==='settings'?<Settings cloud={voice.cloud}/>:page==='about'?<About/>:<>
-    {!welcome&&<dialog className="consent" data-stage={scene.active?'cinema':undefined} ref={consent}
+    {!welcome&&<dialog className="consent" data-stage={scene.active?'cinema':undefined} ref={consent} onClose={()=>{if(!source)Tracker.discard()}}
      onKeyDown={e=>{if(scene.active&&e.key==='Escape'){e.preventDefault();navigate('home')}}} aria-labelledby="camera-title" aria-describedby="camera-details">
      <div className="consentMark"><Video aria-hidden="true"/></div>
      <h2 id="camera-title" tabIndex={-1}>{t('Use your camera?','کیمرہ استعمال کریں؟')}</h2>

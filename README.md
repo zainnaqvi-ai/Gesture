@@ -1,4 +1,4 @@
-# Gesture V1.0.2
+# Gesture V1.0.3
 
 **Turn Pakistan Sign Language signs into messages you can review, read and play aloud in English or Urdu.**
 
@@ -55,7 +55,7 @@ flowchart TD
   Check -->|Valid| Map[Map explicit, inferred and unresolved signs]
   Map --> Choice[Remove duplicates and verify again in the browser]
   Choice --> Signer[Signer confirms or edits]
-  Check -->|One eligible correction within quota| LLM
+  Check -->|One eligible correction for unjoined clauses within quota| LLM
   Check -->|No valid suggestion| Help[Return to sign review]
 ```
 
@@ -80,8 +80,8 @@ Retrieval keeps each sign occurrence in order, including repetitions. Groq gener
 | Supported webcam examples | 620/716 correct (86.6%), including rejections in the denominator |
 | Unsupported webcam examples | 11/493 incorrectly accepted (2.2%) |
 | Recognition regression | 1,209/1,209 decisions unchanged |
-| Automated tests | 97 passed |
-| One live two-sign composition | One accepted candidate, 724 total tokens, 779 ms |
+| Automated tests | 101 passed |
+| One live four-sign composition | One candidate accepted for review, 912 total tokens, 1,100 ms |
 
 The composition metrics describe a single request. The recognition split held out a device category. [Evaluation methods, limitations and reproduction](FEASIBILITY.md) explain what these checks establish.
 
@@ -108,11 +108,11 @@ For a production build, run `npm run build`, then `npm run preview` and open [lo
 
 ### Netlify
 
-Use the repository root on `main`, Node.js 24, build command `npm run build`, publish directory `dist` and functions directory `netlify/functions`. Set keys for production Functions only. Keep them out of untrusted previews. Verify HTTPS camera access, both API routes and rate limits on the host. See [netlify.toml](netlify.toml).
+Use the repository root on `main`, Node.js 24, build command `npm run build`, publish directory `dist` and functions directory `netlify/functions`. Set keys for production Functions only. Keep them out of untrusted previews. Redeploy after changing values. The composition function logs status, timing, token counts and bounded error categories without message text or keys. Verify HTTPS camera access, both API routes and rate limits on the host. See [netlify.toml](netlify.toml).
 
 ## Privacy by Design and Responsible Use
 
-**Camera and recognition.** Gesture neither uploads nor records webcam footage. MediaPipe extracts hand landmarks locally, and ONNX Runtime Web classifies signs in your browser. Camera capture stops when you leave Signing, hide the tab or switch focus away from the browser window.
+**Camera and recognition.** Gesture neither uploads nor records webcam footage. MediaPipe extracts hand landmarks locally, and ONNX Runtime Web classifies signs in your browser. The browser can cache public model files for faster repeat visits. Camera capture stops when you leave Signing, hide the tab or switch focus away from the browser window.
 
 **Composition and speech.** When you select **Compose message**, Gesture sends the reviewed sign IDs to the server, which sends the sequence and relevant context to Groq. Optional cloud playback sends approved Urdu text to ElevenLabs. Requests for bundled audio clips can reveal phrase indices to the host.
 

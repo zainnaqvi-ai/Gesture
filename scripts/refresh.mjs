@@ -47,7 +47,8 @@ try{
  await hand.waitFor()
  assert.equal(await hand.getAttribute('src')===expected,true)
  await page.locator('.intro .primary').click()
- await page.locator('.skipScene').click()
+ // Activate by keyboard while the transition is moving, before consent replaces Skip.
+ await page.locator('.skipScene').press('Enter')
  await page.locator('.consent[open]').waitFor()
  await page.keyboard.press('Escape')
  await page.locator('.welcome').waitFor()

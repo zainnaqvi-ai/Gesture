@@ -64,6 +64,9 @@ export default function Capture({source,append,done,cancel,count}:Props){
   async function run(){
    const model=initModel()
    model.catch(()=>{})
+   tr=Tracker.take()
+   const tracking=tr.start()
+   tracking.catch(()=>{})
    stream=await source
    if(disposed){stream.getTracks().forEach(t=>t.stop());return}
    if(document.hidden||!document.hasFocus()){leave();return}
@@ -71,16 +74,20 @@ export default function Capture({source,append,done,cancel,count}:Props){
    const camera=stream.getVideoTracks()[0]
    camera.onended=()=>fail()
    v.srcObject=stream
-   tr=new Tracker()
-   await Promise.all([v.play(),model,tr.start()])
+   await Promise.all([v.play(),model,tracking])
    if(disposed)return
    const resize=()=>{
     if(v.videoWidth&&v.videoHeight)overlay.height=Math.round(overlay.width*v.videoHeight/v.videoWidth)
    }
    resize();v.addEventListener('resize',resize,{signal:controller.signal})
-   if(metrics)metrics.startupMs=performance.now()-start
-   status('ready')
+   let first=true
    release=streamFrames(v,tr,(row,time)=>{
+    if(first){
+     if(row?.length!==126){fail();return}
+     first=false
+     if(metrics)metrics.startupMs=performance.now()-start
+     status('ready')
+    }
     const visible=row.some(Boolean)
     if(active.current!==visible){track(visible);active.current=visible}
     skeleton(overlay,row)

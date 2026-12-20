@@ -9,7 +9,7 @@
 ## Application assets and libraries
 
 - The hand mesh and static image were rendered from Gesture's procedural geometry. See [mesh generator](scripts/sculpt-hand.mjs) and [poster renderer](scripts/render-poster.mjs). The [README screenshot](docs/gesture.png) shows the Gesture interface.
-- [MediaPipe Holistic](https://www.npmjs.com/package/@mediapipe/holistic) by Google, Apache 2.0. The asset build marks the modified script and adapts its WebGL context binding for workers.
+- [MediaPipe Holistic](https://www.npmjs.com/package/@mediapipe/holistic) by Google, Apache 2.0. The asset build marks the modified scripts, adapts WebGL context binding and reuses preloaded model data in workers.
 - [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) by Microsoft, [MIT](models/onnxruntime-LICENSE.txt). See also the project's [third-party notices](https://github.com/microsoft/onnxruntime/blob/main/ThirdPartyNotices.txt).
 - React, React DOM and Scheduler use MIT terms. Lucide React includes ISC and MIT notices. Geist, Manrope and Noto Nastaliq Urdu use the SIL Open Font License 1.1. See [Geist license](public/fonts/geist-OFL.txt). The build includes applicable package license texts in `dist/runtime/notices.txt`, linked through About.
 - [eSpeak NG](https://github.com/espeak-ng/espeak-ng) via [Echogarden](https://github.com/echogarden-project/espeak-ng-emscripten) is a GPL-licensed build tool. The build synthesizes clips from the application vocabulary. The browser receives the clips only. No provider audio is included.

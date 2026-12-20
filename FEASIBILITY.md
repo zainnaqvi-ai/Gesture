@@ -1,4 +1,4 @@
-# Gesture V1.0.2 evaluation
+# Gesture V1.0.3 evaluation
 
 Gesture is a supervised pilot for short, user-confirmed messages. The recognition benchmark, software regressions and live composition check measure different parts of the system.
 
@@ -19,28 +19,28 @@ The [fixture extractor](scripts/fixtures.py) reads the V2 webcam subset, applies
 
 A polite attention cue can support a proposed request for a single item or for assistance, in either sign order. An object alone, competing objects, explicit subjects and negation prevent this inference. Both languages must agree on the role of the requested object and the speaker. Confirmation is required before the suggestion can be used.
 
-One two-sign sequence (Water → Excuse me) was submitted to Groq GPT-OSS 120B with medium reasoning and a 4,096-token completion limit. The server received one bilingual suggestion. Server and browser checks accepted it for review.
+One four-sign sequence (Hello → Need → Water → Hungry) was submitted to Groq GPT-OSS 120B with medium reasoning and a 4,096-token completion limit. The server received one bilingual suggestion. The server and the browser validation routine accepted it for review.
 
 | Measurement | Single live request |
 | --- | --- |
-| Provider request | 779 ms, normal completion |
-| Token usage | 528 input + 196 completion = 724 total |
-| Reasoning | 148 tokens included in completion |
+| Provider request | 1,100 ms, normal completion |
+| Token usage | 481 input + 431 completion = 912 total |
+| Reasoning | 383 tokens included in completion |
 | Additional requests | Zero repairs and zero speech requests |
 
-The wording preserved the attention cue and proposed asking for water. Both original occurrences were accounted for, with no unresolved signs. Excuse me → Help and the reversed cases were tested with mocks only. This one result cannot establish average latency, fluency or translation accuracy.
+The wording preserved the greeting, need for water and hunger. All four occurrences were accounted for. The proposed first-person interpretation required signer approval. This single local provider check cannot establish average latency, fluency or translation accuracy.
 
 Groq returns wording only. The server checks each language against the same possible reading before assigning evidence to individual sign occurrences. The browser rechecks the mapping. The validator can reject unfamiliar but valid wording. If generation fails, Gesture shows the original signs with editing and manual retry.
 
 ## Software and browser checks
 
-All **97 automated tests** passed. Coverage includes subject and negation changes, request questions, unsupported possession, duplicate suggestions, altered evidence, bilingual contradictions, incomplete responses and the 20-sign input limit.
+All **101 automated tests** passed. Coverage includes subject and negation changes, request questions, unsupported possession, duplicate suggestions, altered evidence, bilingual contradictions, incomplete responses and the 20-sign input limit.
 
 Chrome checks used synthetic camera input and mocked provider responses. They covered consent, camera shutdown, editing, stale replies, selection without another generation call, manual retry, approval before speech, independent text and audio languages, full screen and simulated voice failure.
 
 ### Local performance observations
 
-Chrome used a generated 640 × 480 stream, software WebGL and the real tracker. Short samples lasted 2.4 seconds. The longer measurements used two 10-second windows. Decorative rendering stops during recognition.
+The earlier visual comparison below predates the V1.0.3 startup changes. Chrome used a generated 640 × 480 stream, software WebGL and the real tracker. Short samples lasted 2.4 seconds. The longer measurements used two 10-second windows. Decorative rendering stops during recognition.
 
 | Measurement | Static fallback | Default |
 | --- | ---: | ---: |
@@ -51,6 +51,10 @@ Chrome used a generated 640 × 480 stream, software WebGL and the real tracker. 
 | Mean tracking rate, longer windows | 17.6 FPS | 17.1 FPS |
 
 Startup time and frame pacing varied. Preview FPS measures visible camera updates. Tracking FPS measures landmark processing. Neither measures recognition accuracy.
+
+V1.0.3 prepares the model and a blank tracking worker during the signing transition when data saving is off. Readiness requires the classifier session and the first processed camera frame. Cold starts still depend on network speed and WebGL initialization. In a local Chrome run with software WebGL and a synthetic stream, consent to the first processed frame took 37.56 s cold and 6.05 s after reload. The first blank WebGL frame alone took 34.04 s cold. The two largest model files were served from browser storage on reload. The 5 s cold and 2 s warm goals remain unverified across devices.
+
+Mobile emulation in Chrome used a 720 × 960 canvas stream. Archived landmarks exercised the overlay and ONNX classifier with stalled video callbacks and rejected bitmap conversion. Blank frames exercised the real worker, compatibility path and recovery after a worker failure. These checks do not measure physical smartphone accuracy.
 
 ## Reproduce the checks
 
@@ -65,7 +69,7 @@ npm run build
 Start `npm run dev` on port 5180 and `npm run preview` on port 4180 in separate terminals. Run these checks in a third terminal.
 
 ```sh
-node scripts/refresh.mjs
+node scripts/refresh.mjs\nnode scripts/mobile.mjs
 node scripts/message-ui.mjs --choices
 node scripts/message-ui.mjs --failures
 node scripts/smoke.mjs --flow-only --speech-outage
@@ -82,6 +86,6 @@ Generated fixtures and browser captures stay under the ignored `.validation/` di
 
 ## Deployment and remaining validation
 
-The composition endpoint accepts up to 20 known sign IDs. The completion budget rises to 5,120 tokens for 13–20 signs. At most one eligible correction shares the 11-second provider deadline and requires remaining quota. Cloud speech requires approved Urdu wording and is limited to 260 characters. The [deployment configuration](netlify.toml) restricts camera access to the site, disables microphone access and prevents API response caching.
+The composition endpoint accepts up to 20 known sign IDs. The completion budget rises to 5,120 tokens for 13–20 signs. Coordinated predicates use a single request. For other sequences, at most one eligible correction shares the 11-second provider deadline and requires remaining quota. Cloud speech requires approved Urdu wording and is limited to 260 characters. The [deployment configuration](netlify.toml) restricts camera access to the site, disables microphone access and prevents API response caching.
 
 Before wider use, verify hosted permissions, function routing and rate limits. Evaluate natural signing with Deaf PSL users across devices, lighting conditions and signing speeds. Test screen readers, physical mobile devices, comprehension and Urdu pronunciation. Independent use, communication time saved and inclusion outcomes remain unmeasured.
