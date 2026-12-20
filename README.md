@@ -61,8 +61,8 @@ flowchart TD
 | Supported archived webcam clips | 620 correct, 94 rejected and 2 wrong out of 716 |
 | Unsupported webcam clips | 11 accepted out of 493 |
 | Frozen recognition decisions | 1,209 of 1,209 unchanged |
-| Unit and mocked regression tests | 74 passed |
-| Live Groq checks | 3 of 3 passed first attempt, 3,032 tokens |
+| Unit and mocked regression tests | 79 passed |
+| Original V1 live Groq checks, before contextual refinement | 3 of 3 passed first attempt, 3,032 tokens |
 
 The 86.6% recognition result covers 36 classes in a device-held-out archive. Signer identities were unavailable. Help, Need, Doctor and Hungry have no webcam examples in that evaluation. See [methodology and reproduction](FEASIBILITY.md).
 

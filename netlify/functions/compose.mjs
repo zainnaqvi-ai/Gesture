@@ -11,8 +11,8 @@ const schema=object({candidates:array(object({
  en:string,ur:string,groups:array(array(string)),signIds:array(string),evidenceIds:array(string),
  clarification:object({required:{type:'boolean'},options:array(string)})
 }))})
-const instruction=`Write fluent English and Urdu for the signer. Use the retrieved meanings and ordered clause groups as evidence. Forms illustrate meaning. Choose natural grammar, conjunctions, word order, articles and punctuation in each language independently. Preserve the subject, polarity, objects, repetitions and specific greetings. Never invent intentions, facts, urgency, emotions, relationships or extra requests. Keep unrelated fragments separate. Keep an implicit first person or command only in a reading where proposed for confirmation. A greeting can introduce a clause with a comma. Use sentence breaks for independent groups. Return one strongest candidate unless competing attachments are flagged, then give up to three genuinely different supported readings. Never offer mere style variants. For each candidate copy its groups unchanged and copy signIds, evidenceIds and clarification exactly from proof. No explanations.`
-const repair=' Recompose only the first reading using its exact groups and proof. Use conservative vocabulary from context, one sentence for each group. Check both languages for every meaning before replying. Prior checks failed on: '
+const instruction=`Interpret the whole PSL message in idiomatic English and Urdu. Groups map evidence, not word order. Use natural word order, articles and conjunctions in each language. Coordinate compatible meanings with and / اور. List loose objects without inventing a verb. Keep unrelated clauses separate. A greeting may introduce a clause with a comma. Preserve subject, negation, repetitions and distinct greetings. Only propose implicit personal intent or commands where licensed. Never invent facts, relationships, urgency or emotion. Give the best reading, plus distinct alternatives only when useful (max 3). Always offer a reading retaining every repetition before proposing one opening. Copy groups exactly from each chosen reading and signIds, evidenceIds and clarification from proof. No explanations.`
+const repair=' Return the first reading only. Check all meanings in both languages. Keep lists and coordinated predicates together. Previous validation codes: '
 function parse(body,proof,plans){
  const text=body?.choices?.[0]?.message?.content
  if(typeof text!=='string'||!text.length||text.length>24000)return {problem:'malformed'}
@@ -21,9 +21,10 @@ function parse(body,proof,plans){
  return checkedChoices(exact(obj,['candidates'])?obj.candidates:null,proof,plans)
 }
 async function run(ids,personal,tone,key,transport,includeParts,clarify,monitor){
- const required=clarify||forkAt(ids)>=0
  const useIntent=personal||clarify
  const plans=readings(ids,useIntent)
+ const contextual=plans.some(plan=>plan.some(c=>c.kind))
+ const required=clarify||forkAt(ids)>=0||contextual&&plans.some(plan=>plan.some(c=>c.merged||c.assistance||c.items||c.intent))
  const proof=evidence(ids,required)
  const trusted=transport===undefined
  function message(result){
@@ -39,11 +40,24 @@ async function run(ids,personal,tone,key,transport,includeParts,clarify,monitor)
  }
  if(!validKey(key))return message({problem:'credentials'})
  async function generate(){
+  const seen=new Map()
+  const context=retrieve(ids,useIntent).map(c=>{
+   const definitions=[],sources=[],forms=[]
+   for(const id of c.ids){
+    const ref=seen.get(id)
+    if(ref){definitions.push(ref);sources.push(ref);continue}
+    const sign=findSign(id)
+    seen.set(id,proof.evidenceIds[ids.indexOf(id)])
+    definitions.push(sign.meaning);sources.push(sign.url)
+    if(contextual)forms.push([sign.name,sign.ur])
+   }
+   return {ids:c.ids,definitions,sources,forms:contextual?forms:c.forms}
+  })
   const input={tone,intent:required?'unresolved':personal?'confirmed':'literal',proof,
-   competingAttachments:forkAt(ids)>=0,context:retrieve(ids,useIntent).map(c=>({ids:c.ids,forms:c.forms,definitions:c.ids.map(id=>findSign(id).meaning),sources:c.sources})),
+   competingAttachments:forkAt(ids)>=0||contextual&&plans.length>1,context,
    readings:plans.map(plan=>{
     const info=describe(plan)
-    info.forms=info.forms.map(pair=>pair.map((s,i)=>/[.!۔]$/.test(s)?s:s+(i?'۔':'.')))
+    info.forms=contextual?[]:info.forms.map(pair=>pair.map((s,i)=>/[.!۔]$/.test(s)?s:s+(i?'۔':'.')))
     return info
    })}
   const signal=AbortSignal.timeout(11000)

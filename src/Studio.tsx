@@ -15,7 +15,8 @@ import Capture,{CameraSwitch} from './Capture'
 
 type Page='home'|'sign'|'learn'|'settings'|'about'
 type Source=Promise<MediaStream>
-type Answer=Phrase&{action:'compose'|'clarify';prepareSpeech:boolean;problem?:string}
+type Answer=Phrase&{action:'compose'|'clarify';prepareSpeech:boolean;problem?:string
+ review?:{merged:boolean;assistance:boolean;list:boolean;personal:boolean}}
 export default function Studio(){
  const preferences=usePreferences(),{prefs:p,change,t}=preferences
  const [page,route]=useState<Page>('home'),[menu,open]=useState(false)
@@ -201,6 +202,12 @@ export default function Studio(){
   return reason+' '+(speech?t('Using local Urdu.','مقامی اردو آواز استعمال ہو رہی ہے۔'):t('Using dictionary wording.','لغت کی عبارت دکھائی جا رہی ہے۔'))
  }
  const origin=answer?.problem?notice(answer.problem):''
+ const flags=answer?.review
+ const clarification=flags&&[
+  flags.merged&&t('Use just one greeting?','کیا ایک ہی سلام رکھیں؟'),
+  flags.assistance&&t('Are you asking for help for yourself?','کیا آپ اپنے لیے مدد مانگ رہے ہیں؟'),
+  flags.list&&t('The items are listed separately. Is that right?','چیزیں الگ درج ہیں۔ کیا یہ درست ہے؟')
+ ].filter(Boolean).join(' ')
  const strip=ids.length>0&&<div ref={continuity.strip} className="strip" aria-label={t('Recognized signs','شناخت شدہ اشارے')}>
   {ids.map((id,i)=>{const s=findSign(id)!,name=t(s.name,s.ur)
    return <button key={i} aria-label={t('Remove ','حذف کریں ')+name} onClick={()=>remove(i)}>{name}<X size={15}/></button>})}
@@ -276,9 +283,12 @@ export default function Studio(){
       <h1>{choosing?t('Which meaning fits?','آپ کا کیا مطلب ہے؟'):answer?t('Is this what you mean?','کیا آپ کا یہی مطلب ہے؟'):t('Review your signs','اشارے دیکھیں')}</h1>
       {strip}
       {choosing?<><div className="actions">
-       {options.map((option,i)=><button key={i} lang={p.text} dir="auto" onClick={()=>pick(option)}>{option[p.text]}</button>)}
+       {options.map((option,i)=><button key={i} lang={p.text} dir="auto" onClick={()=>pick(option)}>
+        {option.review?.merged&&<small lang={p.ui}>{t('Repeated greeting combined','دہرایا ہوا سلام ایک بار')} · </small>}{option[p.text]}
+       </button>)}
        <button onClick={clearMessage}><PencilLine/>{t('Edit signs','اشارے درست کریں')}</button>
-      </div></>:answer?<><p className="reading" lang={p.text} dir="auto">{answer[p.text]}</p>{origin&&<small role="status">{origin}</small>}
+      </div></>:answer?<><p className="reading" lang={p.text} dir="auto">{answer[p.text]}</p>
+       {clarification&&<small role="status">{clarification}</small>}{origin&&<small role="status">{origin}</small>}
        <div className="actions"><button className="primary" onClick={()=>{continuity.remember();show({...answer,action:'compose',prepareSpeech:true})}}><Check/>{t('Yes, use this','جی ہاں، یہی مطلب ہے')}</button>{options.length>1&&<button onClick={()=>choose(true)}>{t('Other wordings','دوسرے انداز')}</button>}<button onClick={clearMessage}><PencilLine/>{t('Edit signs','اشارے درست کریں')}</button></div>
       </>:<><p>{t('Select a sign to remove it. Compose when the order is right.','حذف کرنے کے لیے اشارہ منتخب کریں۔ ترتیب درست ہو تو پیغام بنائیں۔')}</p>
        <button className="primary" disabled={pending} onClick={()=>compose()}>{pending?<LoaderCircle className="spin"/>:<Sparkles/>}{pending?t('Composing…','تیار ہو رہا ہے…'):t('Compose message','پیغام بنائیں')}</button></>}

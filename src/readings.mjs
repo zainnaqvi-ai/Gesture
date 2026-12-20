@@ -1,6 +1,6 @@
 // A reading is an ordered partition of occurrences, not a bag of keywords.
 // The same grammar checks the server response, the browser and approved speech.
-import {retrieve,render,forkAt,catalog,greeting,objects} from './lexicon.mjs'
+import {retrieve,render,forkAt,catalog,greeting,objects,listItem,openingSign} from './lexicon.mjs'
 import {canJoin,join,evidenceId} from './grammar.mjs'
 
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b)
@@ -31,6 +31,57 @@ function variants(c){
 function combined(a,b){
  return {joined:[a,b],ids:[...a.ids,...b.ids],forms:a.forms.flatMap(x=>b.forms.flatMap(y=>join(a,b,x,y)))}
 }
+// Evidence stays in capture order. Only the language inside a licensed span
+// can move. A separate reading can propose merging repeated openings.
+function organize(base,merge,assist,personal){
+ const out=[]
+ const single=i=>base[i]?.ids.length===1?base[i].ids[0]:undefined
+ const subject=id=>id==='we'||id==='you'
+ for(let i=0;i<base.length;){
+  const a=single(i),b=single(i+1),d=single(i+2)
+  if(merge&&openingSign(a)&&a===b){
+   let end=i+2
+   while(single(end)===a)end++
+   out.push({...base[i],ids:base.slice(i,end).flatMap(c=>c.ids),kind:'one opening, confirm repetition',merged:true})
+   i=end;continue
+  }
+  // A displaced object can precede the subject or come between subject and verb.
+  const who=subject(a)?a:subject(b)?b:null
+  const object=subject(a)?b:a
+  const explicit=who&&objects[object]&&d==='need'
+  const implicit=objects[a]&&b==='need'&&!subject(d)&&!subject(single(i-1))&&!listItem(single(i-1))
+  if(personal&&(explicit||implicit)){
+   const ids=explicit?[who,'need',object]:['need',a]
+   const clause=catalog.find(c=>same(c.ids,ids))
+   const end=i+ids.length
+   out.push({...clause,ids:base.slice(i,end).flatMap(c=>c.ids),kind:explicit?'explicit need':'confirm personal need'})
+   i=end;continue
+  }
+  // Help is a possible request, never permission to attach a new object.
+  // Offer this only alongside an unassigned first-person hunger fragment.
+  if(assist&&((a==='help'&&b==='hungry')||(a==='hungry'&&b==='help'))&&
+     !subject(single(i-1))&&!subject(single(i+2))){
+   const hunger=base[a==='hungry'?i:i+1]
+   const help=catalog.find(c=>same(c.ids,['need','help']))
+   out.push({...combined(hunger,help),ids:[a,b],assistance:true,kind:'confirm personal hunger and need for assistance'})
+   i+=2;continue
+  }
+  if(personal&&listItem(a)&&listItem(b)){
+   let end=i+2
+   while(listItem(single(end)))end++
+   const items=base.slice(i,end)
+   out.push({ids:items.map(c=>c.ids[0]),items,kind:'unordered list only',forms:[]})
+   i=end;continue
+  }
+  if(canJoin(base[i],base[i+1])){out.push(combined(base[i],base[i+1]));i+=2;continue}
+  if(base[i+1]&&canJoin(base[i+1],base[i])){
+   out.push({...combined(base[i+1],base[i]),ids:[...base[i].ids,...base[i+1].ids],kind:'shared subject'})
+   i+=2;continue
+  }
+  out.push(base[i++])
+ }
+ return out
+}
 const groups=plan=>plan.map(c=>c.ids)
 const acts=plan=>plan.map(c=>c.ids.includes('need')&&c.ids.length>1?'need':
  c.ids.includes('donttouch')?'prohibition':c.ids.includes('bring')&&c.ids.length>1?'instruction':
@@ -47,12 +98,16 @@ export function readings(ids,personal){
   }
   return [...choices,base]
  }
- const joint=[]
- for(let i=0;i<base.length;i++){
-  if(canJoin(base[i],base[i+1]))joint.push(combined(base[i],base[++i]))
-  else joint.push(base[i])
- }
- return joint.length===base.length?[base]:[joint,base]
+ const full=organize(base,false,personal,personal)
+ const concise=personal?organize(base,true,true,true):full
+ const options=[full,concise,organize(base,false,false,personal)]
+ if(!full.some(c=>c.kind))options.push(base)
+ const seen=new Set()
+ return options.filter(p=>{
+  const key=JSON.stringify(groups(p))
+  if(seen.has(key))return false
+  seen.add(key);return true
+ }).slice(0,3)
 }
 export function evidence(ids,required){
  return {signIds:[...ids],evidenceIds:ids.map((_,i)=>evidenceId(i)),
@@ -64,7 +119,9 @@ export function dictionary(ids,personal,required){
  return {...render(sentences,'local'),sentences,parts:sentences,groups:groups(plan),...evidence(ids,required)}
 }
 export function describe(plan){
- return {groups:groups(plan),acts:acts(plan),forms:plan.map(c=>c.forms[0])}
+ const labels=acts(plan)
+ return {groups:groups(plan),acts:plan.map((c,i)=>c.kind||labels[i]),
+  forms:plan.some(c=>c.kind)?[]:plan.map(c=>c.forms[0])}
 }
 const fields=['en','ur','groups','signIds','evidenceIds','clarification']
 const shape=(o,keys)=>!!o&&typeof o==='object'&&!Array.isArray(o)&&Object.keys(o).length===keys.length&&keys.every(k=>Object.hasOwn(o,k))
@@ -79,10 +136,11 @@ function textIssue(text,lang,n){
 const peace='assalam-o-alaikum'
 const salutation=id=>id==='hello'||id===peace
 function greetingCount(plan){
- const end=plan.findIndex(c=>c.ids.length!==1||!salutation(c.ids[0]))
+ const end=plan.findIndex(c=>!salutation(c.ids[0]))
  return end<0?plan.length:end
 }
 function matchesGroups(plan,provided){
+ if(plan.some(c=>c.merged))return false
  const count=greetingCount(plan)
  if(count<2)return same(groups(plan),provided)
  // The caller already checked flattened IDs including order and multiplicity.
@@ -159,6 +217,18 @@ function need(c,text,lang,omitSubject=false){
 }
 function grounded(c,s,lang){
  const text=stem(s).trim()
+ if(c.items){
+  // Lists can change order, but each occurrence consumes exactly one item.
+  const remaining=c.items.slice()
+  const words=text.split(lang?/\s*(?:[،,؛;]\s*(?:اور )?| اور )\s*/u:/\s*(?:[,;]\s*(?:and )?| and )\s*/u)
+  if(words.length!==remaining.length)return false
+  for(const word of words){
+   const at=remaining.findIndex(item=>variants(item).some(pair=>stem(pair[lang])===word))
+   if(at<0)return false
+   remaining.splice(at,1)
+  }
+  return !remaining.length
+ }
  if(c.joined){
   const [a,b]=c.joined
   const pieces=text.split(lang?/،? اور /u:/,? and /u)
@@ -193,8 +263,22 @@ function decode(plan,en,ur){
  }
  // A comma before a coordinating conjunction belongs to its predicate.
  const split=s=>s.trim().split(/(?<=[.!۔;؛]) *|(?<=[,،])(?! *(?:and |اور )) */u).map(s=>s.trim()).filter(Boolean)
- const x=split(en),y=split(ur)
- if(x.length!==plan.length||y.length!==plan.length)return {reason:'clause_count'}
+ function align(text,lang){
+  const parts=split(text),spans=[]
+  let start=0
+  for(const c of plan){
+   if(start>=parts.length)return
+   let end=start+1
+   if(c.items){
+    while(end<parts.length&&end-start<c.items.length&&!grounded(c,parts.slice(start,end).join(' '),lang))end++
+   }
+   spans.push(parts.slice(start,end).join(' '))
+   start=end
+  }
+  if(start===parts.length)return spans
+ }
+ const x=align(en,0),y=align(ur,1)
+ if(!x||!y)return {reason:'clause_count'}
  for(const [i,c] of plan.entries()){
   const pair=[x[i],y[i]]
   if(pair.some(s=>s.length>64*c.ids.length))return {reason:'length'}
@@ -214,13 +298,20 @@ export function assess(c,proof,plans){
  if(!same(c.evidenceIds,proof.evidenceIds))return {reason:'evidence_ids'}
  if(c.clarification.required!==proof.clarification.required||!same(c.clarification.options,proof.clarification.options))return {reason:'intent'}
  if(!Array.isArray(c.groups)||!c.groups.every(Array.isArray)||!same(c.groups.flat(),proof.signIds))return {reason:'sign_ids'}
- const plan=plans.find(p=>matchesGroups(p,c.groups))
+ const plan=plans.find(p=>same(groups(p),c.groups))||plans.find(p=>matchesGroups(p,c.groups))
  if(!plan)return {reason:'grouping'}
  const issue=textIssue(c.en,0,c.signIds.length)||textIssue(c.ur,1,c.signIds.length)
  if(issue)return {reason:issue}
  const {sentences,reason}=decode(plan,c.en,c.ur)
  if(!sentences)return {reason}
- return {rank:plans.indexOf(plan),key:JSON.stringify([groups(plan),acts(plan)]),value:{...render(sentences,'verified'),sentences,parts:sentences,groups:c.groups,...proof}}
+ // Derive occurrence references and review flags here, never trust model annotations.
+ let offset=0
+ const groupEvidence=c.groups.map(group=>group.map(()=>proof.evidenceIds[offset++]))
+ const review={
+  merged:plan.some(c=>c.merged),assistance:plan.some(c=>c.assistance),
+  list:plan.some(c=>c.items),personal:plan.some(c=>c.intent)
+ }
+ return {rank:plans.indexOf(plan),key:JSON.stringify([groups(plan),acts(plan)]),value:{...render(sentences,'verified'),sentences,parts:sentences,groups:c.groups,groupEvidence,review,...proof}}
 }
 export function checkedChoices(candidates,proof,plans){
  const keys=new Set(),values=[],reasons=[]
@@ -231,6 +322,8 @@ export function checkedChoices(candidates,proof,plans){
   else if(keys.has(key))reasons.push('duplicate')
   else {keys.add(key);values.push({rank,value})}
  }
+ // An abridged opening cannot be the only option.
+ if(values.length&&values.every(x=>x.value.review.merged))return {values:[],reasons:[...reasons,'repetition']}
  // Prefer grounded attachments to a literal fragment list regardless of response order.
  return {values:values.sort((a,b)=>a.rank-b.rank).map(x=>x.value),reasons}
 }
@@ -258,7 +351,8 @@ export function verifyResponse(result,ids,required,allowMock=false){
   if(!item||item.source!==result.source||item.problem)return false
   const {key,value}=assess(Object.fromEntries(fields.map(k=>[k,item[k]])),proof,plans)
   if(!value||keys.has(key)||!same(value.sentences,item.sentences)||!same(value.parts,item.parts)||item.en!==value.en||item.ur!==value.ur)return false
+  if(!same(item.groupEvidence,value.groupEvidence)||!same(item.review,value.review))return false
   keys.add(key)
  }
- return true
+ return candidates.some(item=>!item.review.merged)
 }

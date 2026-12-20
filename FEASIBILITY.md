@@ -13,7 +13,13 @@ Supported accuracy including abstentions was 86.6%. The unsupported acceptance r
 
 Earlier Python and browser ONNX top labels matched on 1,209/1,209 clips with a maximum absolute score difference of 0.00001024. V1 regenerated the filtered webcam inputs byte-for-byte from the V2 archive and matched all 1,209 baseline decisions, including label, reason and score. The [replay test](scripts/hands.mjs) checks the complete decision digest.
 
-## Composition
+## Contextual composition checks
+
+Five additional mocked tests cover compatible fragments, reordered subjects and objects, repeated greetings, unrelated nouns, negation and bounded sequences. All 79 tests passed. Every grouped suggestion retains occurrence references. Unrelated objects stay in a list without an invented request. A shortened greeting requires an alternative preserving repetition. An inferred request for help requires confirmation. Browser checks verified that changing interpretations used no further provider requests and editing retained the original signs.
+
+The original live results below predate this refinement. The revised prompt has only been tested with mocks. A missing server key still triggers a labelled dictionary fallback.
+
+## Original V1 composition evidence
 
 A desktop demonstration reported unexpected dictionary wording. It had no correlated diagnostic record. Two equivalent failure types were reproduced using mocked provider output. The old validator rejected legitimate need paraphrases without a greeting and a contracted coordinated predicate. It correctly rejected invented urgency.
 

@@ -1,6 +1,7 @@
 // Dev-only event injection. No model changes or provider traffic.
 import {chromium} from 'playwright-core'
 import {compose} from '../netlify/functions/compose.mjs'
+import {needsClarification} from '../src/lexicon.mjs'
 import {mkdirSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const dir='.validation/message-ui'
@@ -11,18 +12,25 @@ try{
  const p=await browser.newPage({reducedMotion:'reduce'})
  p.setDefaultTimeout(6000)
  p.on('pageerror',e=>issues.push(e.name))
- let problem='offline',expected,posts=0,compositions=0
+ let problem='offline',expected,posts=0,compositions=0,attempts=0
  const choices=process.argv.includes('--choices')
  await p.route('**/api/compose',async r=>{
   const {ids}=r.request().postDataJSON()
   compositions++
   if(choices){
    const send=async(_,init)=>{
+    attempts++
     const {proof,readings}=JSON.parse(JSON.parse(init.body).messages[1].content)
+    if(ids.includes('hungry')){
+     const candidates=readings.slice(0,2).map(({groups},i)=>({...proof,groups,
+      en:(i?'Hi, ':'Hi! Hi, ')+"I'm hungry and need assistance.",
+      ur:(i?'ہیلو، ':'ہیلو! ہیلو، ')+'مجھے بھوک لگی ہے اور مدد چاہیے۔'}))
+     return Response.json({choices:[{message:{content:JSON.stringify({candidates})}}]})
+    }
     const candidates=readings.map(({groups,forms})=>({...proof,groups,en:forms.map(f=>f[0]).join(' '),ur:forms.map(f=>f[1]).join(' ')}))
     return Response.json({choices:[{message:{content:JSON.stringify({candidates})}}]})
    }
-   const result=await compose(ids,false,'plain','mock',send,true,ids.includes('need'))
+   const result=await compose(ids,false,'plain','mock',send,true,needsClarification(ids))
    return r.fulfill({json:result})
   }
   expected=await compose(ids,false,'plain',null,undefined,true)
@@ -137,6 +145,21 @@ try{
   await click('Edit signs')
   assert.equal(await p.locator('.strip button').count(),4)
   assert.equal(compositions,4)
+  const previous=attempts
+  await load(['hello','hello','help','hungry'])
+  await p.getByText('Repeated greeting combined',{exact:false}).click()
+  await p.getByText(/Use just one greeting/).waitFor()
+  await click('Other wordings')
+  await click("Hi! Hi, I'm hungry and need assistance.")
+  await p.getByText(/Are you asking for help/).waitFor()
+  await click('Yes, use this')
+  await button('Approve message').waitFor()
+  assert.equal(await main.locator('h1').innerText(),"Hi! Hi, I'm hungry and need assistance.")
+  assert.equal(await button('Play · English').count(),0)
+  await click('Edit signs')
+  assert.equal(await p.locator('.strip button').count(),4)
+  assert.equal(compositions,5)
+  assert.equal(attempts-previous,1)
   assert.equal(posts,0)
   assert.deepEqual(issues,[])
   console.log('Distinct choices, one request, approval reset, Edit signs and late reply passed')

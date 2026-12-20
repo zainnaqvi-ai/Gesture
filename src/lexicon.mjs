@@ -55,7 +55,19 @@ export const objects={
 const nouns=new Set([...Object.keys(objects),'door','bed','policecar','bridge','airplane','bench','atm','shower','cupboard','arrival'])
 export const greeting=id=>['hello','assalam-o-alaikum','goodmorning','thankyou','excuseme'].includes(id)
 export const forkAt=ids=>ids.findIndex((id,i)=>id==='need'&&nouns.has(ids[i-1])&&nouns.has(ids[i+1]))
-export const needsClarification=ids=>forkAt(ids)>=0||retrieve(ids,true).some(c=>c.intent)
+export const listItem=id=>id!=='help'&&nouns.has(id)
+export const openingSign=id=>['hello','assalam-o-alaikum','goodmorning'].includes(id)
+export function needsClarification(ids){
+ if(forkAt(ids)>=0)return true
+ const base=retrieve(ids,true)
+ return base.some((c,i)=>{
+  if(c.intent)return true
+  const a=c.ids[0],b=base[i+1]?.ids[0]
+  if(c.ids.length!==1||base[i+1]?.ids.length!==1)return false
+  return (openingSign(a)&&a===b)||(listItem(a)&&listItem(b))||
+   (!!objects[a]&&b==='need')||(!!objects[a]&&['we','you'].includes(b)&&base[i+2]?.ids[0]==='need')
+ })
+}
 export const catalog=[]
 for(const [id,[en,ur]] of Object.entries(objects)){
  const one=['I need '+en+'.','مجھے '+ur+' کی ضرورت ہے۔']
