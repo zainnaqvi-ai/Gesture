@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto'
+import {existsSync} from 'node:fs'
 import {sampleLight,observeHands,resources} from '../src/measure.mjs'
 import {handSlots} from '../src/hand-slots.mjs'
 import {loadWeights} from '../src/weights.mjs'
@@ -6,7 +8,24 @@ const mp='node_modules/@mediapipe/holistic', ort='node_modules/onnxruntime-web/d
 // Bump this directory when changing the pinned browser runtimes or their glue.
 const vision='public/runtime/vision-v1/'
 mkdirSync(vision,{recursive:true})
-const notices=['Gesture · Derived classifier and 40 mirrored landmark examples from PakistanSignLanguageDatasetV2.zip, Mohib Ullah Khan Sherwani and the SignSpeak team, Apache 2.0. https://huggingface.co/datasets/mohibkhansherwani/DynamicWordLevelPakistanSignLanguageDataset',
+// Self-host the pinned Tasks Vision graph. No runtime calls to a CDN.
+const tasks='node_modules/@mediapipe/tasks-vision/',destination='public/runtime/tasks-v1/'
+mkdirSync(destination+'wasm',{recursive:true})
+for(const name of ['vision_bundle.js','wasm/vision_wasm_internal.js','wasm/vision_wasm_internal.wasm']){
+ copyFileSync(tasks+name,destination+name)
+}
+const filename=destination+'hand_landmarker.task'
+const digest='fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1'
+const verified=bytes=>createHash('sha256').update(bytes).digest('hex')===digest
+if(!existsSync(filename)||!verified(readFileSync(filename))){
+ const res=await fetch('https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',{signal:AbortSignal.timeout(120000)})
+ if(!res.ok)throw Error('Hand Landmarker model download failed')
+ const bytes=Buffer.from(await res.arrayBuffer())
+ if(!verified(bytes))throw Error('Unexpected Hand Landmarker weights')
+ writeFileSync(filename,bytes)
+}
+const notices=[readFileSync(tasks+'NOTICE','utf8'),readFileSync(tasks+'LICENSE','utf8'),
+ 'Gesture · Derived classifier and 40 mirrored landmark examples from PakistanSignLanguageDatasetV2.zip, Mohib Ullah Khan Sherwani and the SignSpeak team, Apache 2.0. https://huggingface.co/datasets/mohibkhansherwani/DynamicWordLevelPakistanSignLanguageDataset',
  'Geist by the Geist Project Authors (OFL 1.1).',readFileSync('public/fonts/geist-OFL.txt','utf8'),
  'Offline synthetic audio generated at build time with eSpeak NG via @echogarden/espeak-ng-emscripten (GPL-3.0 build tool). https://github.com/echogarden-project/espeak-ng-emscripten',
  'MediaPipe Hands and Holistic, Google, Apache 2.0. WebGL initialization and model loading modified for Gesture. https://github.com/google-ai-edge/mediapipe',

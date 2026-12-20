@@ -1,6 +1,6 @@
 {
   "name": "gesture-psl",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,6 +17,7 @@
     "@fontsource/noto-nastaliq-urdu": "^5.2.5",
     "@mediapipe/hands": "0.4.1675469240",
     "@mediapipe/holistic": "0.5.1675471629",
+    "@mediapipe/tasks-vision": "1.5.0",
     "lucide-react": "^0.545.0",
     "onnxruntime-web": "1.31.1",
     "react": "^19.2.0",

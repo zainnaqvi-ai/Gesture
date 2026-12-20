@@ -1,8 +1,6 @@
 import {LocalClip} from './LocalClip'
 import {trackingState,loading} from './tracking.mjs'
-import {calibrate,line,type Result} from './calibrate'
-import {winner,cached,remember} from './calibration.mjs'
-import {config,candidates,geometry,device,reconcile} from './profile.mjs'
+import {config,device,reconcile,actual} from './profile.mjs'
 import {useEffect,useRef,useState} from 'react'
 import {Activity,Check,Hand,LoaderCircle,Square,Video,VideoOff} from 'lucide-react'
 import {Tracker,streamFrames,initModel,session,diagnostics,modelStatus} from './engine'
@@ -14,7 +12,7 @@ import {usePrefs} from './preferences'
 
 import {describe,failure,check,Report} from './Diagnostics'
 type Input=Promise<MediaStream>
-type Props={recalibrate:boolean;save:(text:string)=>void;source:Input;append:(id:string)=>void;done:()=>void;cancel:(problem?:'denied'|'error'|'focus'|'model')=>void;count:number}
+type Props={save:(text:string)=>void;source:Input;append:(id:string)=>void;done:()=>void;cancel:(problem?:'denied'|'error'|'focus'|'model')=>void;count:number}
 function drawBoxes(c:HTMLCanvasElement,row:Float32Array){
  const ctx=c.getContext('2d')!
  for(const offset of [0,63]){
@@ -32,14 +30,13 @@ export function CameraSwitch({on,toggle}:{on:boolean;toggle:()=>void}){
   {on?<Video/>:<VideoOff/>}<span aria-hidden="true"/>
  </button>
 }
-export default function Capture({recalibrate,save,source,append,done,cancel,count}:Props){
+export default function Capture({save,source,append,done,cancel,count}:Props){
  const [startProfile]=useState(device)
  const full=count>=limit
  const {t}=usePrefs()
  const video=useRef<HTMLVideoElement>(null),canvas=useRef<HTMLCanvasElement>(null)
  const [view,status]=useState(loading),state=view.phase,tracking=view.present
- const [round,showRound]=useState<{index:number;seconds:number;rows:Result[];best?:string;saved?:boolean}|null>(null)
- const calibrateAction=useRef((start:boolean)=>{})
+ const [near,moveBack]=useState(false)
  const live=useRef<{stream:MediaStream;tracker:Tracker}|null>(null)
  const [summary,update]=useState('')
  const [hint,guide]=useState<'frame'|'stall'|'none'>('none')
@@ -48,14 +45,14 @@ export default function Capture({recalibrate,save,source,append,done,cancel,coun
  const [testing,test]=useState(false),[direct,cpu]=useState(false),[canTest,enable]=useState(false)
  const [waiting,waitForCamera]=useState(true)
  const [feedback,note]=useState('')
- const end=useRef(()=>{}),target=useRef<HTMLDivElement>(null)
+ const end=useRef(()=>{})
  const handlers=useRef({append,done,cancel});handlers.current={append,done,cancel}
  const accepted=useRef(count)
  accepted.current=count
  useEffect(()=>{
   const gate=trackingState(status)
-  let profile=startProfile,running:AbortController|undefined,testingNow=false
-  let disposed=false,ending=false,release:()=>Promise<void>|void=()=>{},stream:MediaStream|undefined,tr:Tracker|undefined
+  let profile=startProfile,testingNow=false
+  let edge=false,disposed=false,ending=false,release:()=>Promise<void>|void=()=>{},stream:MediaStream|undefined,tr:Tracker|undefined
   const v=video.current!,overlay=canvas.current!,controller=new AbortController()
   let cameraSettings='',timer=0,seen=false,start=performance.now()
   let checking=false,detectorReady=false,calls=0,usable=0,prior=''
@@ -78,6 +75,7 @@ export default function Capture({recalibrate,save,source,append,done,cancel,coun
     'Tracker '+gate.current.phase+' · hands '+gate.current.hands+' '+gate.current.reason,
     'FPS input '+inputFps+' · processed '+processedFps+' · age '+age,
     'Frames '+frames+' · usable '+usable+' · L '+left+' · R '+right+' · sequence '+recognizer.count,
+    'Live usable rate '+(frames?(100*usable/frames).toFixed(1)+'%':'—')+' (includes absent frames)',
     'Live ONNX calls '+calls+' · '+decision,
     cameraSettings&&'Camera w / h / fps / facing '+cameraSettings,describe(v,tr),prior
    ].filter(Boolean).join('\n')
@@ -99,7 +97,7 @@ export default function Capture({recalibrate,save,source,append,done,cancel,coun
    stream?.getTracks().forEach(s=>s.stop());v.srcObject=null
    generation++;release();tr?.close()
    clearInterval(health)
-   running?.abort();controller.abort()
+   controller.abort()
   }
   function cleanup(){
    if(disposed)return
@@ -120,78 +118,43 @@ export default function Capture({recalibrate,save,source,append,done,cancel,coun
   }
   end.current=()=>void finish()
   async function run(){
-   const initial=cached(profile)
-   const offer=profile.calibrate&&(recalibrate||!initial)
-   const model=initModel()
-   model.catch(()=>{})
-   if(!offer){
-    tr=Tracker.take(initial??profile.tracker)
-    tr.start().catch(()=>{})
+   const initial=tr=Tracker.take(profile.tracker)
+   async function playCamera(){
+    stream=await source
+    if(disposed){stream.getTracks().forEach(t=>t.stop());return}
+    if(document.hidden||!document.hasFocus()){leave();return}
+    waitForCamera(false)
+    started=performance.now()
+    const camera=stream.getVideoTracks()[0]
+    camera.onended=()=>fail(Error('Camera ended'))
+    v.srcObject=stream
+    cameraSettings=profile.mobile?await reconcile(camera,profile):actual(camera)
+    if(!disposed)await v.play()
    }
-   stream=await source
-   if(disposed){stream.getTracks().forEach(t=>t.stop());return}
-   if(document.hidden||!document.hasFocus()){leave();return}
-   waitForCamera(false)
-   started=performance.now()
-   const camera=stream.getVideoTracks()[0]
-   camera.onended=()=>fail(Error('Camera ended'))
-   v.srcObject=stream
-   cameraSettings=await reconcile(camera,profile)
-   if(disposed)return
-   await Promise.all([v.play(),model,tr?.start()])
+   await Promise.all([playCamera(),initModel(),initial.start()])
    if(disposed)return
    let width=0,height=0
    const resize=()=>{
     if(!v.videoWidth||!v.videoHeight||(v.videoWidth===width&&v.videoHeight===height))return
     width=v.videoWidth;height=v.videoHeight
     overlay.height=Math.round(overlay.width*height/width)
+    if(profile.mobile){
+     const card=v.closest<HTMLElement>('.camera')!
+     card.style.aspectRatio=width+'/'+height
+     card.style.maxWidth=(67*width/height)+'svh'
+    }
     recognizer.reset()
     last=missing=0;started=performance.now();gate.reset()
    }
    const options={signal:controller.signal}
-   const align=()=>{
-    resize()
-    const box=target.current
-    if(!box||!width||!height)return
-    const area=geometry(width,height,v.clientWidth,v.clientHeight,getComputedStyle(v).objectFit,true)
-    const [x,y]=area.point(.5,.51)
-    const side=Math.min(area.width*.52,area.height*.39)
-    Object.assign(box.style,{left:x+'px',top:y+'px',width:side+'px',height:side*1.24+'px'})
-   }
-   align();v.addEventListener('resize',align,options)
-   const observer=new ResizeObserver(align)
-   observer.observe(v);controller.signal.addEventListener('abort',()=>observer.disconnect(),{once:true})
-   let selected=initial??profile.tracker
-   const begin=()=>{
-    running?.abort();running=undefined
+   resize();v.addEventListener('resize',resize,options)
+   const restart=()=>{
     const revision=++generation
-    checking=false;showRound(null)
+    const selected=profile.tracker
     started=performance.now();gate.reset()
     const current=tr??=Tracker.take(selected)
     setHandsOnly(selected.hands);cpu(selected.cpu)
     current.start().then(()=>{if(!disposed&&revision===generation)listen(current)}).catch(e=>{if(!disposed&&revision===generation)fail(e)})
-   }
-   const prompt=()=>{
-    checking=true
-    showRound({index:-1,seconds:0,rows:[]})
-   }
-   calibrateAction.current=async startTest=>{
-    if(!checking||disposed)return
-    if(!startTest){begin();return}
-    if(running)return
-    const id=++generation
-    running=new AbortController()
-    const rows=await calibrate(v,running.signal,(index,seconds,rows)=>{
-     if(!disposed&&id===generation)showRound({index,seconds,rows})
-    })
-    if(disposed||id!==generation)return
-    running=undefined
-    const best=winner(rows)
-    const choice=candidates.find(c=>c.id===best?.id)
-    if(choice)selected=choice
-    const saved=choice&&remember(profile,choice.id)
-    prior='Calibration (hits, FPS, median, jitter, first)\n'+rows.map(line).join('\n')
-    showRound({index:candidates.length,seconds:0,rows,best:choice?.id,saved})
    }
    if(profile.mobile){
     const rotate=async()=>{
@@ -200,17 +163,17 @@ export default function Capture({recalibrate,save,source,append,done,cancel,coun
      if(profile.portrait===next.portrait)return
      profile=next
      const id=++generation
-     running?.abort();running=undefined;release();tr?.close();tr=undefined
+     release();tr?.close();tr=undefined
      detectorReady=false;enable(false);recognizer.reset()
      started=performance.now();last=missing=0
      gate.reset();guide('none')
-     cameraSettings=await reconcile(camera,next)
+     cameraSettings=await reconcile(stream!.getVideoTracks()[0],next)
      if(disposed||id!==generation)return
-     if(checking)prompt();else begin()
+     restart()
     }
     matchMedia('(orientation: portrait)').addEventListener('change',rotate,options)
    }
-   if(offer)prompt();else begin()
+   setHandsOnly(initial.handsOnly);cpu(initial.config.cpu);listen(initial)
   }
   function listen(current:Tracker){
    if(stream&&diagnostics)live.current={stream,tracker:current}
@@ -231,7 +194,14 @@ export default function Capture({recalibrate,save,source,append,done,cancel,coun
     if(l||r)usable++
     if(currentState.present){if(missing)guide('none');missing=0}else missing||=now
     if(currentState.phase!=='lost'){
-     skeleton(overlay,row)
+     let clipped=false
+     if(profile.mobile&&currentState.present){
+      for(let j=0;j<126;j+=3){
+       if(row[j]<0||row[j]>1||row[j+1]<0||row[j+1]>1){clipped=true;break}
+      }
+     }
+     if(clipped!==edge){edge=clipped;moveBack(clipped)}
+     if(diagnostics||!profile.mobile)skeleton(overlay,row)
      if(diagnostics)drawBoxes(overlay,row)
     }
     if(currentState.ready&&accepted.current<limit)recognizer.push(current.handsOnly?portraitInput(row,v.videoWidth,v.videoHeight):row,time,currentState.present)
@@ -283,47 +253,33 @@ export default function Capture({recalibrate,save,source,append,done,cancel,coun
 
  const sign=findSign(feedback)
  const ready=view.ready,working=state==='loading'||state==='ending'
- const message=round?t('Camera calibration','کیمرے کی جانچ'):testing?t('Checking tracker and classifier…','شناخت کی جانچ جاری ہے…'):state==='ending'?t('Finishing…','مکمل ہو رہا ہے…'):
+ const message=testing?t('Checking tracker and classifier…','شناخت کی جانچ جاری ہے…'):state==='ending'?t('Finishing…','مکمل ہو رہا ہے…'):
  full?t('Paused at 20 signs. Remove a sign or finish.','۲۰ اشاروں پر توقف۔ ایک اشارہ ہٹائیں یا مکمل کریں۔'):
  waiting?t('Waiting for camera permission…','کیمرے کی اجازت کا انتظار ہے…'):
- hint==='stall'?t('Tracking delayed. Keep this tab open.','شناخت میں تاخیر ہے۔ ٹیب کھلا رکھیں۔'):
- working?t('Loading model…','ہاتھوں کی شناخت کی تیاری…'):
- feedback==='?'?t('Couldn’t recognize that sign. Try again.','اشارہ پہچانا نہیں گیا۔ دوبارہ کوشش کریں۔'):
- sign?t(sign.name,sign.ur):tracking?t('Hands in view','ہاتھ نظر آ رہے ہیں'):count?t('Ready for the next sign','اگلے اشارے کے لیے تیار'):t('Show your hand','اپنا ہاتھ دکھائیں')
+ hint==='stall'?t('One moment…','ایک لمحہ…'):
+ working?t('Getting ready…','تیاری جاری ہے…'):
+ feedback==='?'?t('Please sign again.','دوبارہ اشارہ کریں۔'):
+ sign?t(sign.name,sign.ur):near&&tracking?t('Move your hand back a little','ہاتھ تھوڑا پیچھے کریں'):
+ tracking?t('Hand detected','ہاتھ نظر آ رہا ہے'):t('Show your hand','اپنا ہاتھ دکھائیں')
  return <div className="capture">
-  <div className="camera">
+  <div className={startProfile.mobile?'camera mobileFeed':'camera'}>
    <div className="feed"><video ref={video} muted playsInline autoPlay/><canvas ref={canvas} width="640" height="480"/></div>
-   {startProfile.guide&&<div aria-hidden="true" ref={target} className="palmGuide" hidden={tracking||testing}/>}
    <div className="feedback" data-phase={state} role="status">{working?<LoaderCircle className="spin"/>:sign?<Check/>:tracking?<Activity/>:<Hand/>}{message}</div>
    {!waiting&&!testing&&state!=='ending'&&<CameraSwitch on toggle={()=>cancel()}/>}
   </div>
-  {startProfile.guide&&!testing&&<div className="trackingTip">{t('Move your hand slightly back if it fills the screen.','اگر ہاتھ پوری سکرین پر نظر آئے تو اسے تھوڑا پیچھے کریں۔')}</div>}
-  {round&&<div className="calibration">
-   <p role="status">{round.index===candidates.length?
-    round.best?t('Selected ','انتخاب ')+round.best+(round.saved?'':t(' · This session only',' · صرف اس سیشن میں')):
-    t('No setup reached 95% detection, 15 FPS and a first hand within one second. Improve lighting or step back and retry.','شناخت کا ہدف پورا نہیں ہوا۔ روشنی بہتر کریں یا پیچھے ہٹ کر دوبارہ کوشش کریں۔'):
-    round.index<0?t('Hold your open palm at arm’s length and keep it there for 4 seconds. Repeat for each of eight short checks. Rest between checks.','کھلی ہتھیلی بازو کے فاصلے پر چار سیکنڈ رکھیں۔ آٹھ مختصر جانچ کے لیے دہرائیں۔'):
-    (round.index+1)+' / '+candidates.length+' · '+(round.seconds?t('Hold your palm still','ہتھیلی ساکن رکھیں')+' · '+round.seconds+'s':t('Preparing tracker…','شناخت کی تیاری…'))}</p>
-   <div className="trackingTip">
-    {(round.index<0||round.index===candidates.length)&&<button onClick={()=>calibrateAction.current(true)}>{round.index<0?t('Start calibration','جانچ شروع کریں'):t('Retry calibration','دوبارہ جانچیں')}</button>}
-    <button data-skip onClick={()=>calibrateAction.current(false)}>{round.best?t('Start signing','اشارے شروع کریں'):t('Continue without calibration','جانچ کے بغیر جاری رکھیں')}</button>
-   </div>
-   {round.rows.length>0&&<pre className="diagnostics" dir="ltr" lang="en">Tracker · hits · FPS · median · jitter · first{'\n'}{round.rows.map(line).join('\n')}</pre>}
-  </div>}
-  {ready&&hint==='frame'&&!tracking&&<div className="trackingTip">
-   <span>{handsOnly?t('Hold your hand at arm’s length, fully inside the frame.','پورا ہاتھ کیمرے کے سامنے رکھیں۔'):t('Step back so your hands and shoulders are visible.','تھوڑا پیچھے ہٹیں تاکہ ہاتھ اور کندھے نظر آئیں۔')}</span>
-   {!handsOnly&&<button onClick={()=>switchTracker.current()}>{t('Try hand-only tracking','صرف ہاتھوں کی شناخت آزمائیں')}</button>}
-  </div>}
-  {diagnostics&&!round&&<>
-   {canTest&&<div className="diagnosticActions" lang="en" dir="ltr">
-    <button onClick={()=>probe.current()}>Stop camera and run self-test</button>
-    {handsOnly&&!direct&&<button onClick={()=>switchTracker.current(true)}>Try CPU tracking</button>}
+  {diagnostics&&<>
+   {ready&&!handsOnly&&hint==='frame'&&!tracking&&<div className="trackingTip">
+    <button onClick={()=>switchTracker.current()}>{t('Try hand-only tracking','صرف ہاتھوں کی شناخت آزمائیں')}</button>
+   </div>}
+   {canTest&&<div className="diagnosticActions" >
+    <button onClick={()=>probe.current()}>{t('Stop camera and run self-test','کیمرہ بند کر کے جانچیں')}</button>
+    {handsOnly&&!direct&&<button onClick={()=>switchTracker.current(true)}>{t('Try CPU tracking','سی پی یو پر جانچیں')}</button>}
    </div>}
    {canTest&&ready&&live.current&&<LocalClip {...live.current}/>}
    <Report text={summary}/>
   </>}
   <div className="controls">
-   <span>{ready&&<b dir="ltr">{count} / {limit} · </b>}{full?t('Recognition paused','شناخت رکی ہوئی ہے'):ready?t('Lower your hands between signs.','ہر اشارے کے بعد ہاتھ نیچے کریں۔'):working?t('Keep this tab open.','یہ ٹیب کھلا رکھیں۔'):''}</span>
+   <span>{ready&&<b dir="ltr">{count} / {limit} · </b>}{full?t('Recognition paused','شناخت رکی ہوئی ہے'):''}</span>
    {ready?<button className="primary" onClick={()=>end.current()}><Square size={16} fill="currentColor"/>{t('Finish signing','مکمل کریں')}</button>:
    <button onClick={()=>cancel()}>{working?t('Cancel','منسوخ کریں'):t('Back','واپس')}</button>}
   </div>

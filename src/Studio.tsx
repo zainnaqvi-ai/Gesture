@@ -1,4 +1,3 @@
-import {cached} from './calibration.mjs'
 import {device} from './profile.mjs'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {ArrowLeft,ArrowRight,ChevronDown,PencilLine,BookOpen,Check,Expand,Languages as Globe,LoaderCircle,LockKeyhole,Menu,MessageCircle,RotateCcw,Sparkles,Square,Video,VideoOff,Volume2,X} from 'lucide-react'
@@ -12,7 +11,7 @@ import {HandOff,Mark,Sculpture,Quality,rememberSurface} from './Visuals'
 import {useSpeech,type Phrase} from './speech'
 import {Preferences,usePreferences} from './preferences'
 import {Settings,Learn,About} from './Pages'
-import {initModel,Tracker} from './engine'
+import {initModel,Tracker,diagnostics} from './engine'
 import {Report} from './Diagnostics'
 import Capture,{CameraSwitch} from './Capture'
 
@@ -26,7 +25,6 @@ export default function Studio(){
  const [page,route]=useState<Page>('home'),[menu,open]=useState(false)
  const [entry,transition]=useState<'idle'|'moving'|'prompt'>('idle')
  const entering=entry==='moving'
- const [calibration,requestCalibration]=useState(false)
  const [report,saveReport]=useState('')
  const [cameraError,setCameraError]=useState<'denied'|'error'|'focus'|'model'>()
  const [blocked,setBlocked]=useState(false)
@@ -78,11 +76,11 @@ export default function Studio(){
   }
   if(source){capture(undefined);setReview(false);setExited(true)}
   if(pending)clearMessage()
-  if(next!=='sign'){setCameraError(undefined);requestCalibration(false)}
+  if(next!=='sign'){setCameraError(undefined)}
   if(next==='sign'&&(page==='home'||!review)){
    if(page==='home'&&!(navigator as Navigator&{connection?:{saveData:boolean}}).connection?.saveData){
     warm()
-    Tracker.prepare(cached(device()))
+    Tracker.prepare(device().tracker)
    }
    if(cinema&&page==='home'){
     setReview(false);setExited(false)
@@ -131,7 +129,7 @@ export default function Studio(){
  },[page])
  const warm=()=>{if(!(navigator as Navigator&{connection?:{saveData:boolean}}).connection?.saveData)initModel().catch(()=>{})}
  function remove(i:number){clearMessage();edit(list=>list.filter((_,k)=>k!==i))}
- const finish=()=>{requestCalibration(false);capture(undefined);setReview(true)}
+ const finish=()=>{capture(undefined);setReview(true)}
  function pick(option:Answer){
   voice.forget();approve(false);choose(false);show(option)
  }
@@ -169,7 +167,7 @@ export default function Studio(){
  const msg=!choosing&&answer?.prepareSpeech&&!answer.problem?answer:undefined
  const continuity=useContinuity(msg,page==='sign'&&review&&!expanded)
  const ur=p.ui==='ur'
- const unblock=t('In the address bar, open site permissions and set Camera to Allow. Refresh if prompted, then turn the camera on.','ایڈریس بار میں سائٹ کی اجازتیں کھول کر کیمرے کو اجازت دیں۔ اگر کہا جائے تو صفحہ ریفریش کریں، پھر کیمرہ چلائیں۔')
+ const unblock=t('Allow camera access in your browser and try again.','براؤزر میں کیمرے کی اجازت دے کر دوبارہ کوشش کریں۔')
  const welcome=page==='home'
  const speechName=p.speech==='ur'?t('Urdu','اردو'):t('English','انگریزی')
  useEffect(()=>{voice.stop()},[p.speech,p.text])
@@ -262,8 +260,8 @@ export default function Studio(){
   </header>
   <main id="main" tabIndex={-1} key={page} inert={entering}>
    {exited&&(!cinema||!welcome)&&page!=='sign'&&<small className="cameraNotice" role="status">{t('Camera off · You left Signing','کیمرہ بند ہے · آپ نے سیکشن بدل دیا')}</small>}
-   {page==='learn'?<Learn/>:page==='settings'?<Settings cloud={voice.cloud} calibrate={device().calibrate?()=>{
-    setReview(false);requestCalibration(true);navigate('sign');transition('prompt')
+   {page==='learn'?<Learn/>:page==='settings'?<Settings cloud={voice.cloud} calibrate={diagnostics&&device().calibrate?()=>{
+    setReview(false);navigate('sign');transition('prompt')
    }:undefined}/>:page==='about'?<About/>:<>
     {!welcome&&<dialog className="consent" data-stage={scene.active?'cinema':undefined} ref={consent} onClose={()=>{if(!source)Tracker.discard()}}
      onKeyDown={e=>{if(scene.active&&e.key==='Escape'){e.preventDefault();navigate('home')}}} aria-labelledby="camera-title" aria-describedby="camera-details">
@@ -282,14 +280,14 @@ export default function Studio(){
       <p>{t('Sign a short message. Read it or play it aloud in English or Urdu.','مختصر پیغام اشاروں میں دیں۔ اسے انگریزی یا اردو میں پڑھیں یا سنیں۔')}</p>
       {denied&&<p role="alert">{unblock}</p>}
       <div className="actions">
-       <button className="primary" onPointerEnter={spatial?undefined:warm} onFocus={spatial?undefined:warm} onClick={()=>navigate('sign')}><Video/>{t('Start Signing','اشارے شروع کریں')}<ArrowRight className="arrow"/></button>
+       <button className="primary" onPointerEnter={spatial?undefined:warm} onFocus={spatial?undefined:warm} onClick={()=>navigate('sign')}><Video/>{denied?t('Retry','دوبارہ کوشش کریں'):t('Start Signing','اشارے شروع کریں')}<ArrowRight className="arrow"/></button>
       </div>
       <small><LockKeyhole size={15}/>{t('Your video stays on this device.','آپ کی ویڈیو اسی آلے پر رہتی ہے۔')}</small>
      </div>
      {cinema?<Portrait/>:<Sculpture/>}
     </section>:source||!review?<section className="signing" inert={scene.active} aria-label={links[0][1]}>
-     {source?<Capture recalibrate={calibration} save={saveReport} source={source} append={id=>edit(a=>[...a,id])} count={ids.length} done={finish} cancel={problem=>{
-      requestCalibration(false);capture(undefined);setReview(false);setCameraError(problem)
+     {source?<Capture save={saveReport} source={source} append={id=>edit(a=>[...a,id])} count={ids.length} done={finish} cancel={problem=>{
+      capture(undefined);setReview(false);setCameraError(problem)
       if(cinema&&problem==='denied'){deny(true);navigate('home')}
       else if(scene.active)scene.reset('camera')
      }}/>:<>
@@ -298,12 +296,12 @@ export default function Studio(){
        <div className="idleContent">
         <VideoOff aria-hidden="true"/>
         <h1>{t('Camera is off','کیمرہ بند ہے')}</h1>
-        {(cameraError||blocked)&&<p role="alert">{blocked||cameraError==='denied'?unblock:cameraError==='model'?t('Recognition model unavailable. Check the connection and browser support, then retry.','شناخت کا ماڈل دستیاب نہیں۔ کنکشن اور براؤزر چیک کر کے دوبارہ کوشش کریں۔'):cameraError==='focus'?t('Camera stopped when this window lost focus. Your signs are saved here.','ونڈو بدلنے پر کیمرہ بند ہو گیا۔ آپ کے اشارے یہاں موجود ہیں۔'):t('Camera or tracking stopped. Check the device and try again.','کیمرہ رک گیا۔ آلہ چیک کر کے دوبارہ کوشش کریں۔')}</p>}
+        {(cameraError||blocked)&&<p role="alert">{blocked||cameraError==='denied'?unblock:cameraError==='focus'?t('Camera paused while you were away.','کیمرہ رک گیا ہے۔'):t('Signing was interrupted.','اشاروں کی شناخت رک گئی ہے۔')}</p>}
         {exited&&<p role="status">{t('Camera stopped when you left Signing.','سیکشن بدلنے پر کیمرہ بند ہو گیا۔')}</p>}
-        <button className="primary" onClick={askCamera}><Video/>{t('Turn on camera','کیمرہ چلائیں')}</button>
+        <button className="primary" onClick={askCamera}><Video/>{cameraError||blocked?t('Retry','دوبارہ کوشش کریں'):t('Turn on camera','کیمرہ چلائیں')}</button>
        </div>
       </div>
-      {report&&<Report text={report}/>}
+      {diagnostics&&report&&<Report text={report}/>}
       <div className="controls">
 
        {ids.length>0&&<button className="primary" onClick={finish}><Check/>{t('Review signs','اشارے دیکھیں')}</button>}

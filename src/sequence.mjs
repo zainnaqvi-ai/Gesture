@@ -46,3 +46,34 @@ export function sequence(emit){
  return {push,finish:()=>finish(),get revision(){return revision},get count(){return rows.length},
   reset(){rows=[];anchor=held=undefined;seen=last=ended=previewAt=0;revision++;group++}}
 }
+
+// The classifier can interpret a held open hand as Hello. Require sustained
+// wrist or fingertip motion for this pose before submitting a live segment.
+// Use the splitter's existing 2D jitter tolerance. Ignore hand-slot flips.
+export function stillPalm(rows){
+ const base=new Float32Array(63)
+ let open=0,seen=0,previous=0
+ for(const row of rows){
+  const left=row.subarray(0,63).some(Boolean),right=row.subarray(63).some(Boolean)
+  if(left&&right)return false
+  if(!left&&!right)continue
+  const a=left?row:row.subarray(63)
+  const distance=i=>Math.hypot(a[i*3]-a[0],a[i*3+1]-a[1])
+  let extended=0,motion=0
+  for(const tip of [8,12,16,20])if(distance(tip)>distance(tip-2))extended++
+  seen++
+  if(extended>=3)open++
+  // Average the initial pose so one noisy first frame cannot trigger a sign.
+  if(seen<=6){
+   for(let i=0;i<63;i++)base[i]+=(a[i]-base[i])/seen
+   continue
+  }
+  for(const i of [0,4,8,12,16,20]){
+   const k=i*3
+   if(Math.hypot(a[k]-base[k],a[k+1]-base[k+1])>.045)motion|=1<<i
+  }
+  if(previous&motion)return false
+  previous=motion
+ }
+ return seen>0&&open>seen/2
+}

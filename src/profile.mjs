@@ -1,28 +1,31 @@
 // A profile contains policy, never a camera identifier or a landmark.
-export const version='1.0.6'
+export const version='1.0.7'
 export function config(kind='holistic',size=640,confidence=.4){
- const hands=kind!=='holistic',cpu=kind==='cpu'
- return {id:[kind,size,confidence].join('-'),kind,size,hands,cpu,options:{
+ const hands=kind!=='holistic',cpu=kind==='cpu'||kind==='tasksCPU',tasks=kind==='tasks'||kind==='tasksCPU'
+ return {id:[kind,size,confidence].join('-'),kind,size,hands,cpu,tasks,options:{
+  ...(tasks?{delegate:cpu?'CPU':'GPU'}:{}),
   selfieMode:false,modelComplexity:1,minDetectionConfidence:confidence,minTrackingConfidence:confidence,
   ...(hands?{maxNumHands:2,useCpuInference:cpu}:{smoothLandmarks:true,enableSegmentation:false,refineFaceLandmarks:false})
  }}
 }
 export const standard=config()
+export const mobileDefault=config('tasks',640,.3)
+export const mobileCPU=config('tasksCPU',640,.3)
 export const candidates=['holistic','hands','cpu'].flatMap(kind=>[
  config(kind),config(kind,480),...(kind==='holistic'?[]:[config(kind,480,.3)])
 ])
-export function selectProfile(coarse,width,height,portrait){
+export function selectProfile(coarse,width,height,portrait,rollback=false){
  const mobile=coarse&&Math.min(width,height)<=900
- const [w,h]=mobile?(portrait?[720,960]:[960,720]):[1280,720]
+ const [w,h]=mobile?(portrait?[720,960]:[960,720]):[640,480]
  const axis=ideal=>mobile?{ideal,max:1280}:{ideal}
- return {mobile,portrait:mobile&&portrait,guide:mobile,calibrate:mobile,
+ return {mobile,portrait:mobile&&portrait,calibrate:mobile&&!rollback,
   key:'gesture.tracker.'+version+'.'+(mobile?'mobile':'desktop'),
   video:{facingMode:{ideal:'user'},width:axis(w),height:axis(h),aspectRatio:{ideal:w/h},frameRate:{ideal:30}},
-  tracker:standard,mode:'video',delegates:['gpu','cpu']}
+  tracker:mobile&&!rollback?mobileDefault:standard,mode:'video',delegates:['gpu','cpu']}
 }
 export function device(){
  return selectProfile(matchMedia('(pointer: coarse)').matches,screen.width||innerWidth,screen.height||innerHeight,
-  matchMedia('(orientation: portrait)').matches)
+  matchMedia('(orientation: portrait)').matches,new URLSearchParams(location.search).get('tracker')==='v106')
 }
 export function actual(track){
  const {width,height,frameRate,facingMode}=track.getSettings?.()??{}

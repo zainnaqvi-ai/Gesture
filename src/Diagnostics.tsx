@@ -1,3 +1,4 @@
+import {usePrefs} from './preferences'
 import {version} from './profile.mjs'
 import {useState} from 'react'
 import {classify,modelStatus,type Tracker} from './engine'
@@ -14,12 +15,13 @@ export function describe(v:HTMLVideoElement,tr:Tracker|undefined){
   'Gesture '+version+' · LIVE',
   (w?w+'×'+h+' '+(h>w?'portrait':'landscape'):'camera pending')+' · readyState '+v.readyState+' · '+(v.paused?'paused':'playing'),
   'Track '+(width||'?')+'×'+(height||'?')+' '+(frameRate?.toFixed(1)??'?')+'fps '+facing,
-  'Display '+v.clientWidth+'×'+v.clientHeight+' DPR '+devicePixelRatio+' '+(screen.orientation?.type??'?'),
+  'Display '+v.clientWidth+'×'+v.clientHeight+' DPR '+devicePixelRatio+' '+(screen.orientation?.type??'?')+' · angle '+(screen.orientation?.angle??'?'),
   'ONNX '+modelStatus.state+' · WASM threads '+(window.ort?.env.wasm.numThreads??'?'),
   'SIMD '+simd+' · isolated '+!!globalThis.crossOriginIsolated+' · SAB '+(typeof SharedArrayBuffer==='function'),
   (tr?.handsOnly?'Hands':'Holistic')+' · '+(tr?.mode||'starting')+' · '+(tr?.scheduler||'—')+' / '+(tr?.extraction||'—'),
   tr?.config&&'Configuration '+tr.config.id,
-  s?.fallback&&'Recovered via compatibility after '+s.fallback,
+  tr?.config.tasks&&'CPU comparisons '+(s?.probes??0),
+  s?.fallback&&'Recovery · '+s.fallback,
   s&&'Seen '+s.seen+' · skipped '+s.skipped+' · sent '+s.sent+' at '+s.dimensions,
   s&&'Detector '+s.ms+'ms · timestamp '+s.clock+'ms',
   s&&'Light min/mean/max · preview '+s.source+' · detector '+s.input+' · '+s.samples+' samples, '+s.changes+' changes, '+s.flat+' flat · preview changes '+s.previewChanges,
@@ -38,13 +40,14 @@ export function failure(error:unknown){
  return 'camera or tracker initialization / processing failed'
 }
 export function Report({text}:{text:string}){
+ const {t}=usePrefs()
  const [state,set]=useState('Copy report')
  async function copy(){
   try{await navigator.clipboard.writeText(text);set('Copied');window.setTimeout(()=>set('Copy report'),2000)}
   catch{set('Select and copy below')}
  }
  return <div dir="ltr" lang="en">
-  <button onClick={copy}>{state}</button>
+  <button onClick={copy} disabled={!text}>{t(state,state==='Copied'?'کاپی ہو گیا':state==='Copy report'?'رپورٹ کاپی کریں':'نیچے سے کاپی کریں')}</button>
   {state==='Select and copy below'&&<textarea aria-label="Diagnostic text" readOnly value={text} onFocus={e=>e.target.select()}/>}
   <pre className="diagnostics">{text}</pre>
  </div>

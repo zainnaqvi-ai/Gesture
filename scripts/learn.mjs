@@ -17,6 +17,18 @@ try{
   await p.locator('nav button').nth(1).click()
   await p.locator('.clip canvas').waitFor()
   await p.evaluate(()=>document.fonts.ready)
+  const entries=p.locator('.entries button')
+  assert.equal(await entries.count(),40)
+  for(let i=0;i<40;i++){
+   await entries.nth(i).click()
+   const name=await entries.nth(i).locator('[lang=en]').innerText()
+   assert.equal(await p.locator('.lessonHead h2').innerText(),name)
+   await p.waitForFunction(()=>{
+    const c=document.querySelector('.clip canvas')
+    return c?.getContext('2d').getImageData(0,0,c.width,c.height).data.some(Boolean)
+   },null,{timeout:3000}).catch(()=>assert.fail('Empty lesson '+ui+' '+name))
+  }
+  console.log(ui,'40/40 nonblank signs')
   for(const [width,height] of [[320,740],[360,780],[375,812],[390,844],[412,915],[430,932],[768,1024],[820,1180],[1366,900],[740,360],[844,390]]){
    await p.setViewportSize({width,height})
    const check=async()=>{

@@ -1,4 +1,4 @@
-# Gesture V1.0.6
+# Gesture V1.0.7
 
 **Turn Pakistan Sign Language signs into messages you can review, read and play aloud in English or Urdu.**
 
@@ -22,13 +22,9 @@ At a reception desk, a signer and a staff member may have no shared language. Ge
 
 ### Testing a phone
 
-Open [phone diagnostics](https://meetgesture.netlify.app/?diagnostics=1), choose **Start Signing** and grant camera access. On a compact touch device choose **Start calibration**. Keep an open palm at arm’s length during each of eight four-second rounds. Allow extra time for tracker initialization. Only a passing setup is saved, separately for each browser and app version. You can skip calibration or rerun it under **Settings → Calibrate camera**. Lower your hand before switching to live signing. Calibration frames cannot add signs.
+Open [Gesture](https://meetgesture.netlify.app/), choose **Start Signing**, allow camera access and hold your whole hand in view. Tracking starts automatically. Lower your hands between signs. There is no setup exercise. The phone path uses MediaPipe Tasks Vision Hand Landmarker in a local worker. It checks CPU inference when the GPU produces repeated empty results. Desktop keeps the existing Holistic pipeline.
 
-Live signing also supports `?debug=1`. Hold a hand fully in frame at arm’s length, sign once and lower both hands. Repeat with hand-only tracking if needed. Diagnostics also offer **Try CPU tracking** after the switch. This requests CPU inference in the existing canvas compatibility path, which still needs a working graphics context.
-
-Choose **Stop camera and run self-test** to end the capture and test the active tracker and classifier independently. The current unfinished sign is discarded. **Copy report** copies measurements without camera images, coordinates, device identifiers, signed words or message text. No report is sent automatically. See [evaluation](FEASIBILITY.md#mobile-candidate) for the fields and test limits.
-
-To repeat the eight-round fixture test with Chrome and the local production preview running, run `node scripts/calibration.mjs`.
+For technical checks, open [debug mode](https://meetgesture.netlify.app/?debug=1). **Copy report** copies local measurements without frames, landmark coordinates, identifiers or signed text. **Recheck camera** in Settings starts a new session with permission. Add `&tracker=v106` in debug mode to compare the older Holistic default. See [S25 replay measurements and the private regression gate](FEASIBILITY.md#s25-recording-and-v107).
 
 For private debugging, choose **Record 10 s test clip** in diagnostics. Choose **Save clip on this device** before leaving. No sound is captured. A saved file can contain faces and surroundings. Keep it out of source control. On a trusted computer with the same Gesture version, put a local copy in the ignored `.validation/` folder and run `node scripts/replay.mjs ".validation/<original filename>"` after installing dependencies and running `npm run assets`. The filename selects the tracker configuration. The script processes the recording in local Chrome and prints measurements. Playback speed, video compression and graphics drivers can change the results.
 
@@ -78,7 +74,7 @@ Retrieval keeps each sign occurrence in order, including repetitions. Groq gener
 | Domain | Implementation |
 | --- | --- |
 | Interface | React, TypeScript, Vite, WebGL and Web Workers |
-| Computer vision | MediaPipe Holistic and optional MediaPipe Hands |
+| Computer vision | MediaPipe Tasks Vision on mobile, Holistic on desktop and legacy Hands for compatibility |
 | Machine learning | Temporal kernel ridge classifier with ONNX Runtime Web |
 | Retrieval and generation | PSL lexicon, contextual rules and Groq structured JSON |
 | Speech | Web Speech API, build-time eSpeak NG clips and optional ElevenLabs Sarah for Urdu |
@@ -124,11 +120,13 @@ Use the repository root on `main`, Node.js 24, build command `npm run build`, pu
 
 ## Privacy by Design and Responsible Use
 
-**Camera and recognition.** Gesture never sends camera footage or landmarks to a server. Normal signing and calibration do not record footage. Recording requires a separate action in diagnostics. Saving a clip creates a private file under your control. MediaPipe extracts hand landmarks locally, and ONNX Runtime Web classifies signs in your browser. The browser can cache public model files for faster repeat visits. Camera capture stops when you leave Signing, hide the tab or switch focus away from the browser window.
+**Camera and recognition.** Gesture never sends camera footage or landmarks to a server. Normal signing and automatic tracking checks do not record footage. Recording requires a separate action in diagnostics. Saving a clip creates a private file under your control. MediaPipe extracts hand landmarks locally, and ONNX Runtime Web classifies signs in your browser. The browser can cache public model files for faster repeat visits. Camera capture stops when you leave Signing, hide the tab or switch focus away from the browser window.
 
 **Composition and speech.** When you select **Compose message**, Gesture sends the reviewed sign IDs to the server, which sends the sequence and relevant context to Groq. Optional cloud playback sends approved Urdu text to ElevenLabs. Requests for bundled audio clips can reveal phrase indices to the host.
 
 Gesture covers a limited vocabulary. Use it under supervision and verify the message before sharing. Use a qualified interpreter for high-stakes communication. Real-world accuracy with new signers, accessibility with screen readers and hosted performance remain open evaluation tasks.
+
+The first asset build retrieves the pinned [Hand Landmarker bundle](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) and verifies SHA-256 before serving it locally. Browser inference uses same-origin assets.
 
 ## Acknowledgements and licensing
 

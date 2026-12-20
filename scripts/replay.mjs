@@ -3,10 +3,10 @@ import {chromium} from 'playwright-core'
 import {createServer} from 'vite'
 import {basename,resolve} from 'node:path'
 import {statSync} from 'node:fs'
-import {candidates,version} from '../src/profile.mjs'
+import {candidates,version,mobileDefault,mobileCPU} from '../src/profile.mjs'
 const [file,override]=process.argv.slice(2)
 const name=basename(file||'')
-const chosen=candidates.find(c=>override?override===c.id:name.startsWith('gesture-'+version+'-'+c.id))
+const chosen=[mobileDefault,mobileCPU,...candidates].find(c=>override?override===c.id:name.startsWith('gesture-'+version+'-'+c.id))
 if(!chosen||!file||!/[.](webm|mp4)$/i.test(file)||!statSync(file).isFile())throw Error('Use node scripts/replay.mjs <local-clip> [tracker-id] with the original file name or the configuration ID from diagnostics.')
 const server=await createServer({server:{host:'127.0.0.1',port:0,hmr:false,watch:null},logLevel:'error'})
 await server.listen()

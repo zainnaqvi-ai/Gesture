@@ -131,9 +131,16 @@ export function GuideClip({index}:{index:number}){
   example??=fetch('/runtime/examples.bin').then(r=>{if(!r.ok)throw Error();return r.arrayBuffer()}).then(b=>new Float32Array(b))
   example.then(data=>{
    if(!valid)return
+   const clip=data.subarray(index*60*126,(index+1)*60*126)
+   const frames=Array.from({length:60},(_,i)=>clip.subarray(i*126,(i+1)*126))
+   const visible=frames.map(row=>row.length===126&&row.every(Number.isFinite)&&row.some((_,i)=>
+    i%3===0&&row[i]>0&&row[i]<1&&row[i+1]>0&&row[i+1]<1))
+   if(!visible.some(Boolean)){error(true);return}
+   // Start at a visible pose, including when paused for reduced motion.
+   // Keep the last drawing through absent frames to preserve timing.
+   while(!visible[pos.current])pos.current=(pos.current+1)%60
    const paint=()=>{
-    const offset=(index*60+pos.current)*126
-    skeleton(c.current!,data.subarray(offset,offset+126),true)
+    if(visible[pos.current])skeleton(c.current!,frames[pos.current],true)
     if(!paused)pos.current=(pos.current+1)%60
    }
    paint();if(!paused)timer=window.setInterval(paint,50)

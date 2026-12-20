@@ -37,7 +37,7 @@ export function resources(){
  const files=new Map()
  for(const e of performance.getEntriesByType('resource')){
   const name=new URL(e.name).pathname.split('/').pop()
-  if(!/^(?:forty(?:-[\w-]+)?\.onnx|(?:ort-wasm-simd-threaded|(?:hands|holistic)_solution_(?:simd_)?wasm_bin)\.wasm|(?:hands|holistic)_solution_packed_assets\.data|(?:hand|pose)_landmark_full\.tflite)$/.test(name))continue
+  if(!/^(?:vision_wasm_internal\.wasm|hand_landmarker\.task|forty(?:-[\w-]+)?\.onnx|(?:ort-wasm-simd-threaded|(?:hands|holistic)_solution_(?:simd_)?wasm_bin)\.wasm|(?:hands|holistic)_solution_packed_assets\.data|(?:hand|pose)_landmark_full\.tflite)$/.test(name))continue
   const key=name.endsWith('.onnx')?'classifier':name.replace('_solution_',' ').replace('packed_assets.data','weights').replace('wasm_bin.wasm','wasm')
   files.set(key,key+' '+(e.responseStatus||'?')+' '+(e.decodedBodySize||'?')+'B '+Math.round(e.duration)+'ms')
  }

@@ -42,12 +42,11 @@ try{
     return window.stream
    }})
   },mode)
-  await p.goto(url+'?diagnostics=1')
+  await p.goto(url+'?debug=1&tracker=v106')
   await p.locator('.intro .primary').tap()
   await p.locator('.consent .primary').waitFor()
   assert.equal(await p.evaluate(()=>window.requests),0)
   await p.locator('.consent .primary').tap()
-   await p.locator('[data-skip]').tap({timeout:95000})
   try{
    await p.waitForFunction(()=>document.querySelector('.capture .controls .primary,.idleCamera [role=alert]'),null,{timeout:replay?13000:95000})
    assert(await p.locator('.capture .controls .primary').count())
@@ -70,7 +69,6 @@ try{
     await p.waitForFunction(()=>!window.stream.active)
     await p.locator('.idleCamera .primary').tap()
     await p.locator('.consent .primary').tap()
-   await p.locator('[data-skip]').tap({timeout:95000})
     await p.locator('.capture .controls .primary').waitFor()
     assert.equal(await p.evaluate(()=>window.stream.active),true)
    }

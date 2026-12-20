@@ -1,4 +1,4 @@
-# Gesture V1.0.6 evaluation
+# Gesture V1.0.7 evaluation
 
 Gesture is a supervised pilot for short, user-confirmed messages. The recognition benchmark, software regressions and live composition check measure different parts of the system.
 
@@ -56,7 +56,33 @@ V1.0.3 prepares the model and a blank tracking worker during the signing transit
 
 Mobile emulation in Chrome used a 720 × 960 canvas stream. Archived landmarks exercised the overlay and ONNX classifier with stalled video callbacks and rejected bitmap conversion. Blank frames exercised the real worker, compatibility path and recovery after a worker failure. These checks do not measure physical smartphone accuracy.
 
-### Mobile candidate
+### S25 recording and V1.0.7
+
+The supplied 135.27 s Galaxy S25 screen recording is private. At 115 s the device reports Holistic 640 at 1/26 and 6.5 FPS, legacy Hands GPU at 0/72, 0/79 and 0/82 despite 18–20.5 FPS, and legacy CPU at 30/34, 21/33 and 1/39. These windows contain different gestures and absences. V1.0.6 returned to Holistic after no setup passed. These observations establish a failing default and empty GPU results, but cannot identify a specific hardware fault. The preview measures about 342 × 256 within a portrait page. Track dimensions and sensor rotation cannot be recovered from a screen recording.
+
+A local Chrome benchmark used 33 manually labelled positive and 12 absent timestamps from that same file. The script undoes preview mirroring and removes the UI outside the preview. The guide and compression remain. At a 640 px long edge, ranked by usable positives then throughput, the table shows raw detections / valid 21-point hand frames out of 33, false positives out of 12, throughput and median tracker latency. The last column gives valid positives for five separate variations in order — original screen resolution, 480 px, centered square at 480, brightness and contrast each increased 15% at 480, and mirrored at 480. Each graph was run in isolation. Rates include frame preparation and worker transfer after warm-up. Software WebGL, sequential samples and machine load limit comparisons.
+
+| Tracker · confidence | Raw / valid | False | FPS | Median ms | Native / 480 / crop / light / mirror |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Tasks GPU · 1 hand · 0.3 | 32/32 | 1 | 41.43 | 21.3 | 32 / 32 / 31 / 32 / 32 |
+| Hands · complexity 1 · 0.3 | 32/32 | 1 | 27.54 | 34 | 32 / 32 / 32 / 31 / 32 |
+| Tasks GPU · 1 hand · 0.5 | 32/32 | 1 | 26.88 | 33.3 | 32 / 32 / 31 / 32 / 32 |
+| Tasks CPU · 1 hand · 0.5 | 32/32 | 1 | 22.1 | 39.8 | 32 / 32 / 31 / 32 / 32 |
+| Tasks CPU · 1 hand · 0.3 | 32/32 | 1 | 21.96 | 38.9 | 32 / 32 / 31 / 32 / 32 |
+| Hands · complexity 0 · 0.5 | 32/32 | 1 | 20.73 | 49.5 | 32 / 32 / 31 / 32 / 32 |
+| Hands · complexity 1 · 0.5 | 32/32 | 1 | 19.23 | 54.3 | 32 / 32 / 32 / 31 / 32 |
+| Hands · complexity 0 · 0.3 | 32/32 | 2 | 18.84 | 51.2 | 32 / 32 / 31 / 32 / 32 |
+| Tasks GPU · 2 hands · 0.3 | 32/32 | 1 | 18.16 | 56.6 | 32 / 32 / 32 / 32 / 32 |
+| Tasks GPU · 2 hands · 0.5 | 32/32 | 1 | 17.96 | 57.4 | 32 / 32 / 32 / 32 / 32 |
+| Tasks CPU · 2 hands · 0.5 | 32/32 | 1 | 13.12 | 76.2 | 32 / 32 / 32 / 32 / 32 |
+| Tasks CPU · 2 hands · 0.3 | 32/32 | 1 | 12.57 | 77.4 | 32 / 32 / 32 / 32 / 32 |
+| Holistic · 0.4 | 31/31 | 1 | 7.61 | 136.7 | 31 / 31 / 31 / 32 / 31 |
+
+Single-hand mode cannot cover nine two-hand classes. The legacy GPU path delivered no hands in three rounds on the phone. The default therefore uses the fastest eligible two-hand Tasks GPU configuration at 640, with a 0.3 tracker confidence setting. The classifier thresholds did not change. Full frames preserve both sides and never upscale in production. A missing hand at 111 s is blurred and partly off-screen. No camera-only benchmark proves sign recognition accuracy.
+
+In a private checkout run `npm run build` then `node scripts/calibration.mjs "<path-to-original-mp4>"`. It verifies the input digest and exits unsuccessfully below 95% valid visible-hand frames or 15 processed FPS on the reference computer. Use `--matrix` for the comparison. Do not place the recording in public CI. The test fetches no personal footage over the network. Archived-set parity repacks previously extracted 4:3 landmarks through the unmirrored hand adapter and compares class, rejection reason and score. It cannot compare independent landmark extraction without the original videos.
+
+### Previous mobile evaluations
 
 V1.0.6 requests the front camera at 720 × 960 in portrait or 960 × 720 in landscape on compact coarse-pointer screens, capped at 1280 per axis. Desktop requests 1280 × 720. Track settings are checked once and preferred constraints reapplied if needed. Display mapping uses actual video dimensions. Rotation resets tracking. Hiding the tab stops capture and requires consent on return.
 
@@ -81,7 +107,7 @@ On the same 640 × 480 desktop synthetic source in local Chrome, three four-seco
 
 V1.0.5 gates sequence collection on the same processed-frame check as the camera UI. Desktop and mobile use one capture path. Video and landmarks share a contained, mirrored preview. Only unmirrored source pixels reach inference. Changes to intrinsic video size reset the overlay and segment. The live tracker processes one frame at a time at up to 32 FPS, with the longest input side capped at 640 px.
 
-With `?diagnostics=1`, read each tracker separately. **Seen / sent / skipped** measure distinct video callbacks and scheduling. **Light** compares sparse luminance summaries from the preview and the actual tracker input before inference. Flat samples have equal rounded min and max. Changes count differences between successive summaries. These are hints, not a pixel identity check. **Raw** counts frames with landmarks returned by MediaPipe before slot validation. The optional Hands tracker labels unmirrored input in reverse. Scores describe side classification only. Neither graph exposes pre-threshold palm scores. **Usable** counts frames with a populated anatomical slot after validation. **Live ONNX calls** count actual model runs, including partial decisions. Zero calls are expected without an eligible sequence. Asset rows show HTTP status, decoded bytes and duration when available. A question mark means unavailable.
+With `?debug=1`, read each tracker separately. **Seen / sent / skipped** measure distinct video callbacks and scheduling. **Light** compares sparse luminance summaries from the preview and the actual tracker input before inference. Flat samples have equal rounded min and max. Changes count differences between successive summaries. These are hints, not a pixel identity check. **Raw** counts frames with landmarks returned by MediaPipe before slot validation. The optional Hands tracker labels unmirrored input in reverse. Scores describe side classification only. Neither graph exposes pre-threshold palm scores. **Usable** counts frames with a populated anatomical slot after validation. **Live ONNX calls** count actual model runs, including partial decisions. Zero calls are expected without an eligible sequence. Asset rows show HTTP status, decoded bytes and duration when available. A question mark means unavailable.
 
 The self-test drains pending work and sends three blank frames followed by six presentations of a [known hand](NOTICES.md#local-diagnostic-fixture) to the current tracker. It checks for a right wrist in the expected region. A separate 60-frame landmark example must produce the expected class through the normal ONNX path. Neither fixture enters the live sequence. Run `node scripts/diagnostics.mjs` against the local production preview to test both paths, injected failures and report isolation.
 

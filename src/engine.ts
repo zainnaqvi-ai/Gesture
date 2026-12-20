@@ -1,11 +1,11 @@
-import {standard,inputSize} from './profile.mjs'
+import {standard,inputSize,mobileCPU} from './profile.mjs'
 import {observeHands,sampleLight,resources} from './measure.mjs'
 import {handSlots} from './hand-slots.mjs'
 import {loadWeights} from './weights.mjs'
 import {signs} from './lexicon.mjs'
 import spec from '../models/forty-spec.json'
 import modelUrl from '../models/forty.onnx?url'
-import {sequence} from './sequence.mjs'
+import {sequence,stillPalm} from './sequence.mjs'
 import {normalizeHand} from './handedness.mjs'
 import guard from '../models/hand-guard.json'
 type Row=Float32Array
@@ -21,7 +21,7 @@ function script(src:string){
  return new Promise<void>((ok,fail)=>{const s=document.createElement('script');s.src=src;s.onload=()=>ok();s.onerror=()=>fail(Error('Could not load '+src));document.head.append(s)})
 }
 const runtime='/runtime/vision-v1/'
-export const diagnostics=['diagnostics','debug'].some(key=>new URLSearchParams(location.search).get(key)==='1')
+export const diagnostics=new URLSearchParams(location.search).get('debug')==='1'
 export const modelStatus={state:'not started',cache:''}
 let cached:Promise<any>|undefined
 export function initModel(){
@@ -79,7 +79,7 @@ export function session(report:(decision:Decision,final:boolean,ms:number)=>void
  let queue=Promise.resolve(),busy=false,stopped=false
  let group=-1,previous='',epoch=0
  const splitter=sequence((rows:Row[],final:boolean,id:number,span:number)=>{
-  if(!final&&busy)return
+  if((!final&&busy)||stillPalm(rows))return
   const generation=epoch
   busy=true
   queue=queue.then(async()=>{
@@ -94,12 +94,13 @@ export function session(report:(decision:Decision,final:boolean,ms:number)=>void
  return {push:splitter.push,reset:()=>{epoch++;splitter.reset()},get count(){return splitter.count},finish:()=>{splitter.finish();return queue},cancel:()=>{stopped=true}}
 }
 export class Tracker{
- constructor(readonly config=standard,private direct=false){}
+ readonly requested:string
+ constructor(public config=standard,private direct=false){this.requested=config.id}
  get handsOnly(){return this.config.hands}
  private input=[0,0]
  private width=0
  private height=0
- stats=diagnostics?{seen:0,skipped:0,sent:0,ms:0,clock:0,dimensions:'—',next:0,source:'—',input:'—',samples:0,changes:0,previewChanges:0,flat:0,lastBox:'',boxes:[] as string[],raw:0,files:'',fallback:''}:undefined
+ stats=diagnostics?{probes:0,seen:0,skipped:0,sent:0,ms:0,clock:0,dimensions:'—',next:0,source:'—',input:'—',samples:0,changes:0,previewChanges:0,flat:0,lastBox:'',boxes:[] as string[],raw:0,files:'',fallback:''}:undefined
  private inspect=false
  worker?:Worker
  sequence=0
@@ -123,7 +124,7 @@ export class Tracker{
   t.start().catch(()=>{if(Tracker.spare===t)Tracker.discard()})
  }
  static take(config=standard){
-  if(Tracker.spare?.config.id!==config.id)Tracker.discard()
+  if(Tracker.spare?.requested!==config.id)Tracker.discard()
   clearTimeout(Tracker.expiry)
   const t=Tracker.spare??new Tracker(config)
   Tracker.spare=undefined
@@ -140,11 +141,17 @@ export class Tracker{
   try{
    if(this.direct)return this.compatibility()
    if(!window.OffscreenCanvas||!window.Worker)throw Error('Worker unsupported')
-   if(this.config.cpu)this.mode='Worker · CPU'
-   const w=this.worker=new Worker(this.handsOnly?'/tracker.js?hands':'/tracker.js')
+   if(this.config.tasks)this.mode='Tasks · '+(this.config.cpu?'CPU':'GPU')
+   else if(this.config.cpu)this.mode='Worker · CPU'
+   const w=this.worker=new Worker(this.config.tasks?'/landmarker.js':this.handsOnly?'/tracker.js?hands':'/tracker.js')
    w.onmessage=({data})=>{
     const p=this.pending.get(data.id);if(!p)return
     this.pending.delete(data.id)
+    if(data.delegate==='CPU'&&this.config.tasks){
+     this.config=mobileCPU;this.mode='Tasks · CPU'
+    }
+    if(this.stats&&data.reason)this.stats.fallback=data.reason
+    if(this.stats&&data.probeCount)this.stats.probes=data.probeCount
     if(data.error)p.reject(Error(data.error));else p.resolve(data)
    }
    w.onerror=e=>{this.rejectAll(Error(e.message||'Worker failed'))}
@@ -154,9 +161,20 @@ export class Tracker{
    blank.getContext('2d')!.fillRect(0,0,640,480)
    await this.request(blank.transferToImageBitmap(),0)
   }catch{
-   if(this.stats)this.stats.fallback='worker initialization'
-   await this.compatibility()
+   await this.recover('initialization')
   }
+ }
+ private async recover(stage:string){
+  if(this.stopped)throw Error('Stopped')
+  if(this.config.tasks&&!this.config.cpu){
+   if(this.stats)this.stats.fallback='GPU '+stage+' failed · retrying CPU'
+   this.worker?.terminate();this.worker=undefined
+   this.sequence=0;this.config=mobileCPU
+   await this.initialize()
+   return
+  }
+  if(this.stats)this.stats.fallback='worker '+stage+' failed · compatibility'
+  await this.compatibility()
  }
  private async compatibility(){
   this.mode='Recovering · WebGL'
@@ -169,7 +187,8 @@ export class Tracker{
   if(this.stopped)throw Error('Stopped')
   const Vision=this.handsOnly?window.Hands:window.Holistic
   const mp=this.mp=new Vision({locateFile:(name:string)=>root+name})
-  mp.setOptions(this.handsOnly?{...this.config.options,useCpuInference:true}:this.config.options)
+  const {delegate,...legacy}=this.config.options
+  mp.setOptions(this.handsOnly?{...legacy,useCpuInference:true}:legacy)
   mp.onResults((r:unknown)=>{
    if(this.inspect&&this.stats)this.stats.boxes=observeHands(r,this.handsOnly)
    this.last=window.GestureFeatures.pack(this.handsOnly?handSlots(r):r)
@@ -178,14 +197,14 @@ export class Tracker{
   this.mode=this.handsOnly?'Compatibility · CPU':'Compatibility · WebGL'
  }
  rejectAll(e:Error){this.pending.forEach(p=>p.reject(e));this.pending.clear()}
- request(image?:ImageBitmap,time?:number,inspect=false,measure=false){
+ request(image?:ImageBitmap,time?:number,inspect=false,measure=false,live=false){
   return new Promise<{row:Row;ms:number;boxes?:string[];light?:string;files?:string}>((resolve,reject)=>{
    if(!this.worker||this.stopped){image?.close();reject(Error('Stopped'));return}
    const id=++this.sequence
    // Cold WASM fetch and the first GPU shader compilation can outlast a normal frame.
-   const timer=setTimeout(()=>{this.pending.delete(id);reject(Error('Tracking timed out'))},id<=2?90000:8500)
+   const timer=setTimeout(()=>{this.pending.delete(id);reject(Error('Tracking timed out'))},this.config.tasks?(id<=2?20000:3500):id<=2?90000:8500)
    this.pending.set(id,{resolve:d=>{clearTimeout(timer);resolve(d)},reject:e=>{clearTimeout(timer);reject(e)}})
-   try{this.worker.postMessage({id,image,time,inspect,measure,options:id===1?this.config.options:undefined},image?[image]:[])}
+   try{this.worker.postMessage({id,image,time,inspect,measure,live,options:id===1?this.config.options:undefined},image?[image]:[])}
    catch{image?.close();this.pending.get(id)?.reject(Error('Frame transfer failed'));this.pending.delete(id)}
   })
  }
@@ -212,7 +231,7 @@ export class Tracker{
   c.getContext('2d')!.drawImage(video,0,0,w,h)
   return c.transferToImageBitmap()
  }
- async frame(video:HTMLVideoElement|HTMLCanvasElement,time:number,fixture=false){
+ async frame(video:HTMLVideoElement|HTMLCanvasElement,time:number,fixture=false):Promise<{row:Row;ms:number;copy:number}>{
   const t=performance.now()
   const width='videoWidth' in video?video.videoWidth:video.width
   const height='videoHeight' in video?video.videoHeight:video.height
@@ -242,7 +261,7 @@ export class Tracker{
    try{
     const bitmap=await this.bitmap(video,w,h)
     const copy=performance.now()-t
-    const result=await this.request(bitmap,time,!!stats,measure)
+    const result=await this.request(bitmap,time,!!stats,measure,!fixture)
     if(stats){
      stats.boxes=result.boxes??[]
      if(result.files)stats.files=result.files
@@ -252,9 +271,8 @@ export class Tracker{
     return {row:result.row,ms:result.ms,copy}
    }catch(e){
     if(fixture)throw e // Never count a different backend as a passing probe.
-    if(stats)stats.fallback='worker frame'
-    // A successful blank worker probe does not guarantee transferable live frames.
-    await this.compatibility()
+    await this.recover('frame')
+    if(this.worker)return this.frame(video,time,fixture)
    }
   }
   if(this.stopped)throw Error('Stopped')

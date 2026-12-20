@@ -15,7 +15,8 @@ test('coarse compact screens use orientation-aware front camera constraints',()=
  assert.equal(wide.key,phone.key)
  for(const p of [selectProfile(false,400,800,true),selectProfile(true,1920,1080,false)]){
   assert.equal(p.calibrate,false)
-  assert.equal(p.video.width.ideal,1280)
+  assert.equal(p.video.width.ideal,640)
+  assert.equal(p.video.height.ideal,480)
   assert.equal(p.tracker.id,'holistic-640-0.4')
  }
 })
@@ -92,4 +93,16 @@ test('storage contains only a versioned known config id, with safe denial',()=>{
   Object.defineProperty(globalThis,'localStorage',{get(){throw Error()},configurable:true})
   assert(!remember(p,candidates[0].id))
  }finally{if(old)Object.defineProperty(globalThis,'localStorage',old);else delete globalThis.localStorage}
+})
+
+test('hand-only Tasks is selected on mobile, with two-hand support and explicit rollback',()=>{
+ for(const portrait of [true,false]){
+  const p=selectProfile(true,412,915,portrait)
+  assert.equal(p.tracker.kind,'tasks')
+  assert.equal(p.tracker.options.delegate,'GPU')
+  assert.equal(p.tracker.options.maxNumHands,2)
+  assert.equal(p.tracker.options.minDetectionConfidence,.3)
+  assert.equal(selectProfile(true,412,915,portrait,true).tracker.kind,'holistic')
+ }
+ assert.equal(selectProfile(false,1360,768,false).tracker.kind,'holistic')
 })

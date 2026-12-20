@@ -4,6 +4,10 @@
 
 [President George W. Bush takes the Oath of Office](https://commons.wikimedia.org/wiki/File:President_George_W._Bush_takes_the_Oath_of_Office.jpg), Susan Sterner, White House Photo Office, January 20, 2005. Courtesy of the George W. Bush Presidential Library and Museum, [National Archives ID 7369368](https://catalog.archives.gov/id/7369368). U.S. federal government work, public domain in the United States. Only the optional local tracker test reads a region containing a raised hand. This is neither training data nor a PSL demonstration.
 
+## Mobile hand tracking
+
+Gesture uses [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) 1.5.0 and Google's [Hand Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/hand_landmarker) float16 revision 1. The build includes the package license and notice in `/runtime/notices.txt`. The package notice describes possible usage metrics. Gesture's content security policy restricts connections to the same origin and local blobs. No external telemetry endpoint is enabled.
+
 ## Data and models
 
 - [Dynamic Word-Level Pakistan Sign Language Dataset](https://huggingface.co/datasets/mohibkhansherwani/DynamicWordLevelPakistanSignLanguageDataset), Mohib Ullah Khan Sherwani and the SignSpeak team. The dataset card specifies [Apache 2.0](models/Apache-2.0.txt). Gesture selected and processed the V2 landmark sequences, trained the 40-output classifier, calculated its calibration and hand guard, and repacked 40 examples as float32 for mirrored playback. The exported ONNX weights, associated JSON and example file are included. The full archive is obtained separately. [Evaluation and reproduction](FEASIBILITY.md) describe the benchmark subset.

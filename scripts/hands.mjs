@@ -18,11 +18,29 @@ try{
   const data=async path=>new Float32Array(await(await fetch(path)).arrayBuffer())
   const raw=await data('/__clips'),examples=await data('/runtime/examples.bin')
   const rows=(raw,i)=>Array.from({length:60},(_,j)=>raw.subarray((i*60+j)*126,(i*60+j+1)*126))
+  const {handSlots,portraitInput}=await import('/src/hand-slots.mjs')
+  // Archived rows are already in the training camera's 4:3 space. Repackage
+  // occupied hands as unmirrored detector results. This tests the adapter,
+  // not the ability to recover those landmarks from the original pixels.
+  function throughHands(row){
+   const multiHandLandmarks=[],multiHandedness=[]
+   for(const offset of [0,63]){
+    if(!row.subarray(offset,offset+63).some(Boolean))continue
+    multiHandedness.push({label:offset?'Left':'Right'})
+    multiHandLandmarks.push(Array.from({length:21},(_,j)=>{
+     const i=offset+3*j
+     return {x:row[i],y:row[i+1],z:row[i+2]}
+    }))
+   }
+   return portraitInput(window.GestureFeatures.pack(handSlots({multiHandLandmarks,multiHandedness})),640,480)
+  }
   const decisions=[]
-  const stats={hit:0,wrong:0,rejected:0,falseAccept:0,outside:0,leftLabel:[],diff:[],mirrored:0,match:0,originalCorrect:0,mirrorCorrect:0,mirrorUnknown:0,mirrorFalse:0,exampleCount:0,exampleHits:0}
+  const stats={handOnlyParity:0,hit:0,wrong:0,rejected:0,falseAccept:0,outside:0,leftLabel:[],diff:[],mirrored:0,match:0,originalCorrect:0,mirrorCorrect:0,mirrorUnknown:0,mirrorFalse:0,exampleCount:0,exampleHits:0}
   for(const [i,id] of truth.entries()){
    const input=rows(raw,i),slot=scope.find(s=>s.id===id)
    const orig=await classify(input),{label}=orig
+   const converted=await classify(input.map(throughHands))
+   if(converted.label===label&&converted.reason===orig.reason&&converted.score===orig.score)stats.handOnlyParity++
    decisions.push([orig.label,orig.reason,orig.score])
    if(!slot){
     stats.outside++
@@ -52,6 +70,7 @@ try{
   return stats
  },truth)
  console.log(JSON.stringify(stats))
+ assert.equal(stats.handOnlyParity,1209)
  assert.equal(stats.decisionDigest,'59a4e22161edcebd6716bd2151cc742bbc80379a9010e0c6044e82ec473b9066')
  assert.equal(stats.mirrorCorrect,stats.originalCorrect)
  assert(stats.diff.every(d=>d.orig.label!==d.id&&d.reflected.label==='unknown'))
