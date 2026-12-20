@@ -1,8 +1,8 @@
-# Gesture V1.0.3
+# Gesture V1.0.4
 
 **Turn Pakistan Sign Language signs into messages you can review, read and play aloud in English or Urdu.**
 
-Gesture recognizes 40 selected PSL signs through a webcam. The signer can correct the sequence, consider a suggested interpretation and decide what to share. This supervised pilot was built for the Pak Angels Generative & Agentic AI Cohort 12 Midterm Hackathon.
+Gesture covers 40 selected PSL signs. Mobile recognition is under supervised evaluation. The signer can correct the sequence, consider a suggested interpretation and decide what to share. This supervised pilot was built for the Pak Angels Generative & Agentic AI Cohort 12 Midterm Hackathon.
 
 ![Gesture welcome screen with the Start Signing button and an illustrated hand showing tracked landmarks](docs/gesture.png)
 
@@ -19,6 +19,12 @@ At a reception desk, a signer and a staff member may have no shared language. Ge
 | Interpret | Compare grounded suggestions, check which signs were left out and confirm the intended meaning. |
 | Share | Choose English or Urdu independently for text and audio. Approve the message before playback. |
 | Adjust the interface | Use keyboard navigation, right-to-left Urdu, larger text, high contrast, reduced motion or full-screen messages. |
+
+### Testing a phone
+
+Start Signing, allow the camera and keep your shoulders and hands visible. If tracking misses a hand, lower both hands for three seconds and choose **Try hand-only tracking**. This loads a second tracker locally and replaces the first one for this session. Both use the same classifier and rejection thresholds.
+
+For troubleshooting, add `?diagnostics=1` to the URL. The local panel shows processing speed, hand counts, tracker status and the last classification. Camera frames and landmarks stay on the device. Share only the diagnostic text if needed.
 
 ## System architecture
 
@@ -66,7 +72,7 @@ Retrieval keeps each sign occurrence in order, including repetitions. Groq gener
 | Domain | Implementation |
 | --- | --- |
 | Interface | React, TypeScript, Vite, WebGL and Web Workers |
-| Computer vision | MediaPipe Holistic and hand landmarks |
+| Computer vision | MediaPipe Holistic and optional MediaPipe Hands |
 | Machine learning | Temporal kernel ridge classifier with ONNX Runtime Web |
 | Retrieval and generation | PSL lexicon, contextual rules and Groq structured JSON |
 | Speech | Web Speech API, build-time eSpeak NG clips and optional ElevenLabs Sarah for Urdu |
@@ -80,8 +86,8 @@ Retrieval keeps each sign occurrence in order, including repetitions. Groq gener
 | Supported webcam examples | 620/716 correct (86.6%), including rejections in the denominator |
 | Unsupported webcam examples | 11/493 incorrectly accepted (2.2%) |
 | Recognition regression | 1,209/1,209 decisions unchanged |
-| Automated tests | 101 passed |
-| One live four-sign composition | One candidate accepted for review, 912 total tokens, 1,100 ms |
+| Automated tests | 105 passed |
+| V1.0.3 live four-sign composition | One candidate accepted for review, 912 total tokens, 1,100 ms |
 
 The composition metrics describe a single request. The recognition split held out a device category. [Evaluation methods, limitations and reproduction](FEASIBILITY.md) explain what these checks establish.
 

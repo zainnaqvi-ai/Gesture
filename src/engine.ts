@@ -1,3 +1,4 @@
+import {handSlots} from './hand-slots.mjs'
 import {loadWeights} from './weights.mjs'
 import {signs} from './lexicon.mjs'
 import spec from '../models/forty-spec.json'
@@ -11,7 +12,7 @@ export type Perf={camera:number;tracking:number;latency:number;copy:number}
 declare global{
  interface Window {
   GestureFeatures:{segment:(rows:Row[])=>{active?:Row[],error?:string};views:(a:Row[])=>Row;chooseResult:(a:Row[],s:Row,scope:typeof spec.scope)=>Decision;pack:(r:unknown)=>Row}
-  ort:any;spec:unknown;Holistic:any
+  ort:any;spec:unknown;Holistic:any;Hands:any
  }
 }
 function script(src:string){
@@ -77,9 +78,10 @@ export function session(report:(decision:Decision,final:boolean,ms:number)=>void
    if(!stopped&&(final||splitter.revision===id))report(result,final,performance.now()-t)
   }).catch(()=>{if(!stopped){stopped=true;fail()}}).finally(()=>{busy=false})
  })
- return {push:splitter.push,finish:()=>{splitter.finish();return queue},cancel:()=>{stopped=true}}
+ return {push:splitter.push,reset:splitter.reset,get count(){return splitter.count},finish:()=>{splitter.finish();return queue},cancel:()=>{stopped=true}}
 }
 export class Tracker{
+ constructor(readonly handsOnly=false){}
  worker?:Worker
  sequence=0
  pending=new Map<number,{resolve:(x:any)=>void;reject:(e:Error)=>void}>()
@@ -87,6 +89,8 @@ export class Tracker{
  mp:any
  last?:Row
  mode='Worker · WebGL'
+ get extraction(){return this.worker?(this.buffer?'canvas bitmap':'video bitmap'):'canvas'}
+ scheduler='video'
  private buffer?:OffscreenCanvas
  private compatCanvas?:HTMLCanvasElement
  private starting?:Promise<void>
@@ -115,7 +119,7 @@ export class Tracker{
  private async initialize(){
   try{
    if(!window.OffscreenCanvas||!window.Worker)throw Error('Worker unsupported')
-   const w=this.worker=new Worker('/tracker.js')
+   const w=this.worker=new Worker(this.handsOnly?'/tracker.js?hands':'/tracker.js')
    w.onmessage=({data})=>{
     const p=this.pending.get(data.id);if(!p)return
     this.pending.delete(data.id)
@@ -132,16 +136,22 @@ export class Tracker{
   }
  }
  private async compatibility(){
+  this.mode='Recovering · WebGL'
   this.worker?.terminate();this.worker=undefined
   this.buffer=undefined
   if(this.stopped)throw Error('Stopped')
-  this.mode='Compatibility · WebGL'
-  if(!window.Holistic)await script(runtime+'holistic.js')
+  const root=this.handsOnly?'/runtime/hands-v1/':runtime
+  if(this.handsOnly&&!window.Hands)await script(root+'hands.js')
+  if(!this.handsOnly&&!window.Holistic)await script(root+'holistic.js')
   if(this.stopped)throw Error('Stopped')
-  const mp=this.mp=new window.Holistic({locateFile:(name:string)=>runtime+name})
-  mp.setOptions({selfieMode:false,modelComplexity:1,smoothLandmarks:true,minDetectionConfidence:.4,minTrackingConfidence:.4,enableSegmentation:false,refineFaceLandmarks:false})
-  mp.onResults((r:unknown)=>{this.last=window.GestureFeatures.pack(r)})
+  const Vision=this.handsOnly?window.Hands:window.Holistic
+  const mp=this.mp=new Vision({locateFile:(name:string)=>root+name})
+  mp.setOptions(this.handsOnly?
+   {selfieMode:false,modelComplexity:1,maxNumHands:2,minDetectionConfidence:.4,minTrackingConfidence:.4,useCpuInference:true}:
+   {selfieMode:false,modelComplexity:1,smoothLandmarks:true,minDetectionConfidence:.4,minTrackingConfidence:.4,enableSegmentation:false,refineFaceLandmarks:false})
+  mp.onResults((r:unknown)=>{this.last=window.GestureFeatures.pack(this.handsOnly?handSlots(r):r)})
   await mp.initialize()
+  this.mode=this.handsOnly?'Compatibility · CPU':'Compatibility · WebGL'
  }
  rejectAll(e:Error){this.pending.forEach(p=>p.reject(e));this.pending.clear()}
  request(image?:ImageBitmap,time?:number){
@@ -159,7 +169,15 @@ export class Tracker{
   // Some browsers can transfer a canvas bitmap but reject video or resize options.
   if(!this.buffer&&typeof createImageBitmap==='function'){
    try{
-    const image=await createImageBitmap(video,video.videoWidth===w?{}:{resizeWidth:w,resizeHeight:h})
+    const pending=createImageBitmap(video,video.videoWidth===w?{}:{resizeWidth:w,resizeHeight:h})
+    let timer=0
+    const timeout=new Promise<never>((_,reject)=>{
+     timer=window.setTimeout(()=>{
+      pending.then(late=>late.close(),()=>{})
+      reject(Error('Bitmap stalled'))
+     },1500)
+    })
+    const image=await Promise.race([pending,timeout]).finally(()=>clearTimeout(timer))
     if(image.width===w&&image.height===h)return image
     image.close()
    }catch{ /* Use the same oriented video pixels via 2D canvas. */ }
@@ -202,24 +220,39 @@ export class Tracker{
 export function streamFrames(video:HTMLVideoElement,tracker:Tracker,emit:(r:Row,ts:number)=>void,stats:(s:Perf)=>void,fail:(e:Error)=>void){
  let stopped=false,busy=false,token=0,n=0,ms=0,copy=0,first=performance.now(),frames=0,lastCount=0
  let supports=typeof video.requestVideoFrameCallback==='function'&&typeof video.cancelVideoFrameCallback==='function'
- let lastFrame=performance.now()
+ let lastFrame=performance.now(),dispatched=0
+ if(!supports)tracker.scheduler='animation'
  // A playing stream can stall video callbacks. Switch once to the media clock.
  const watchdog=window.setInterval(()=>{
   const elapsed=performance.now()-lastFrame
-  if(stopped||video.paused||document.hidden)return
+  if(stopped||document.hidden)return
+  if(busy&&performance.now()-dispatched>45000){fail(Error('Inference stalled'));return}
   if(supports&&elapsed>500){
    video.cancelVideoFrameCallback(token)
-   supports=false
+   supports=false;tracker.scheduler='animation'
    next()
   }else if(elapsed>8500&&!busy)fail(Error('Camera frames stalled'))
  },300)
- const next=()=>{token=supports?video.requestVideoFrameCallback(tick):requestAnimationFrame(t=>tick(t))}
- let prev=-1,lastDispatch=-Infinity
+ const next=()=>{
+  if(supports){
+   try{token=video.requestVideoFrameCallback((t,m)=>{if(supports)tick(t,m)});return}
+   catch{supports=false;tracker.scheduler='animation'}
+  }
+  token=requestAnimationFrame(t=>tick(t))
+ }
+ let prev=-1,lastDispatch=-Infinity,clock=0,frameWidth=0,frameHeight=0
  function tick(now:number,meta?:VideoFrameCallbackMetadata){
   if(stopped)return
   next()
   const videoTime=meta?.mediaTime??video.currentTime
-  if(videoTime<=prev||video.readyState<2||!video.videoWidth||!video.videoHeight)return
+  if(!Number.isFinite(videoTime))return
+  if(video.readyState<2||!video.videoWidth||!video.videoHeight)return
+  if(frameWidth!==video.videoWidth||frameHeight!==video.videoHeight){
+   frameWidth=video.videoWidth;frameHeight=video.videoHeight
+   prev=-1
+  }
+  if(videoTime===prev)return
+  if(videoTime<prev&&prev-videoTime<.5)return
   lastFrame=performance.now()
   if(prev<0&&meta)lastCount=meta.presentedFrames-1
   prev=videoTime;frames=meta?.presentedFrames??frames+1
@@ -230,9 +263,11 @@ export function streamFrames(video:HTMLVideoElement,tracker:Tracker,emit:(r:Row,
   }
   if(busy||now-lastDispatch<1000/32)return // Drop stale frames and cap high-refresh devices.
   lastDispatch=now
-  busy=true
-  tracker.frame(video,videoTime*1000).then(r=>{
-   if(stopped)return
+  busy=true;dispatched=performance.now()
+  const w=video.videoWidth,h=video.videoHeight
+  clock=Math.max(clock+1,videoTime*1000)
+  tracker.frame(video,clock).then(r=>{
+   if(stopped||video.videoWidth!==w||video.videoHeight!==h)return
    n++;ms+=r.ms;copy+=r.copy;emit(r.row,now)
   }).catch(e=>{if(!stopped)fail(e)}).finally(()=>{busy=false})
  }

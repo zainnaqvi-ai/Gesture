@@ -24,6 +24,10 @@
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 [[headers]]
+  for = "/runtime/hands-v1/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+[[headers]]
   for = "/api/*"
   [headers.values]
     Cache-Control = "private, no-store"

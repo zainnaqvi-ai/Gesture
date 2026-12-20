@@ -53,10 +53,12 @@ try{
  await p.route('**/src/engine.ts*',r=>r.fulfill({contentType:'application/javascript',body:`
   export const initModel=async()=>{}
   export class Tracker {static prepare(){} static discard(){} static take(){return new Tracker()} async start(){} close(){}}
-  export function streamFrames(v,t,emit){emit(new Float32Array(126),performance.now());return ()=>{}}
+  export function streamFrames(v,t,emit){const start=performance.now()
+   const timers=[0,80,160,240].map(ms=>setTimeout(()=>emit(new Float32Array(126),start+ms),ms))
+   return ()=>timers.forEach(clearTimeout)}
   export function session(report){
    window.simulate=ids=>ids.forEach(label=>report({label},true,1))
-   return {push(){},finish:async()=>{},cancel(){}}
+   return {push(){},reset(){},finish:async()=>{},cancel(){}}
   }`}))
  await p.addInitScript(()=>{
   Object.defineProperty(navigator.mediaDevices,'getUserMedia',{value:async()=>{

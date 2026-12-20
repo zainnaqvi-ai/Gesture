@@ -1,0 +1,60 @@
+import {chromium} from 'playwright-core'
+import assert from 'node:assert/strict'
+import {mkdirSync} from 'node:fs'
+mkdirSync('.validation/learn',{recursive:true})
+const b=await chromium.launch({channel:'chrome'})
+try{
+ const p=await b.newPage({reducedMotion:'reduce'})
+ await p.route('**/api/**',r=>r.fulfill({json:{enabled:false}}))
+ const root=process.env.GESTURE_PREVIEW||'http://127.0.0.1:4180/'
+ await p.goto(root)
+ let n=0
+ for(const ui of ['en','ur']){
+  if(ui==='ur')await p.getByRole('button',{name:'Switch interface to Urdu'}).click()
+  await p.locator('html[lang="'+ui+'"][dir="'+(ui==='ur'?'rtl':'ltr')+'"]').waitFor()
+  assert.equal(await p.evaluate(()=>document.documentElement.lang),ui)
+  if(await p.locator('button.mobile').isVisible())await p.locator('button.mobile').click()
+  await p.locator('nav button').nth(1).click()
+  await p.locator('.clip canvas').waitFor()
+  await p.evaluate(()=>document.fonts.ready)
+  for(const [width,height] of [[320,740],[360,780],[375,812],[390,844],[412,915],[430,932],[768,1024],[820,1180],[1366,900],[740,360],[844,390]]){
+   await p.setViewportSize({width,height})
+   const check=async()=>{
+    const info=await p.evaluate(()=>{
+     const rect=s=>document.querySelector(s).getBoundingClientRect()
+     const failures=['.search input','.entries','.lessonHead','.lessonHead h2','.lessonHead span','.clip canvas','.clip button:first-child','.clip button:last-child','.lessonFoot a'].filter(s=>rect(s).left<-.1||rect(s).right>innerWidth+.1||!rect(s).width)
+     const c=rect('.clip canvas'),a=rect('.clip')
+     return {overflow:document.documentElement.scrollWidth-innerWidth,failures,center:Math.abs(c.left+c.width/2-a.left-a.width/2),ratio:c.width/c.height}
+    })
+    assert(info.overflow<=0&&!info.failures.length&&info.center<1&&Math.abs(info.ratio-4/3)<.01,JSON.stringify({ui,width,info}))
+   }
+   const search=p.getByRole('searchbox')
+   await search.fill('')
+   assert.equal(await p.locator('.entries button').count(),40)
+   await p.locator('.entries button').nth(1).click()
+   await check()
+   assert.equal(await p.locator('.lessonHead h2').innerText(),'Assalam-o-Alaikum')
+   await search.fill(ui==='ur'?'مدد':'help')
+   await check()
+   assert.match(await p.locator('.lessonFoot a').getAttribute('href'),/5071-help$/)
+   const first=p.locator('.clip button').first()
+   await first.click()
+   const start=await p.locator('.clip canvas').evaluate(c=>c.toDataURL())
+   await p.waitForFunction(s=>document.querySelector('.clip canvas').toDataURL()!==s,start)
+   await first.click()
+   const paused=await p.locator('.clip canvas').evaluate(c=>c.toDataURL())
+   await p.waitForTimeout(120)
+   assert.equal(await p.locator('.clip canvas').evaluate(c=>c.toDataURL())===paused,true)
+   await p.locator('.clip button').last().click()
+   await search.fill('')
+   await p.locator('.entries button').first().click()
+   await check()
+   if([320,390,1366].includes(width)){
+    await p.evaluate(()=>window.scrollTo(0,0))
+    await p.screenshot({path:'.validation/learn/'+ui+width+'.png',fullPage:true})
+   }
+   n++
+  }
+ }
+ console.log(n,'unfiltered, selected and filtered layouts, search, playback and links passed')
+}finally{await b.close()}

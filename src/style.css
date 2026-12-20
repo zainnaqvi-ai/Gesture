@@ -132,6 +132,8 @@ input[type=checkbox]:checked:after{content:'';position:absolute;width:6px;height
 .about p{line-height:1.85;font-size:1.07rem}
 .links{flex-wrap:wrap;gap:1.5rem;margin-block:2rem}
 .lessons{display:grid;grid-template-columns:minmax(16rem,2fr) minmax(22rem,3fr);gap:clamp(2rem,6vw,6rem)}
+.lessons>*,.lessonHead>*,.search input{min-width:0}
+.lessonHead h2,.lessonHead span{overflow-wrap:anywhere}
 .search{position:relative}
 .search svg{position:absolute;inset-inline-start:1rem}
 input[type=search]{width:100%;padding-inline-start:3rem;min-height:54px}
@@ -143,8 +145,11 @@ input[type=search]{width:100%;padding-inline-start:3rem;min-height:54px}
 .lessonFoot{margin-top:1rem;font-size:.91rem;color:var(--muted)}
 .lessonFoot span,.clip>div{display:flex;align-items:center;gap:.65rem}
 .clip,.camera{background:#19192c;border-radius:18px;overflow:hidden;position:relative;color:white}
-.clip canvas{width:100%;display:block;max-height:52vh;object-fit:contain}
+.clip canvas{width:min(100%,69.3333vh);margin-inline:auto;display:block;height:auto;object-fit:contain}
 .clip>div{justify-content:center;padding:.25rem .4rem .7rem}
+.diagnostics{max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;font:500 .8rem/1.5 monospace;color:var(--ink);padding:.65rem;background:var(--wash);border-radius:10px}
+.trackingTip{display:flex;gap:.5rem;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:.5rem;color:var(--muted);font-size:.91rem}
+.trackingTip button{color:var(--primary);background:var(--wash);max-width:100%}
 .signing{max-width:68rem;margin-top:.4rem}
 .camera{height:clamp(18rem,62svh,47rem);display:grid;place-items:center}
 .feed{height:100%;width:100%;position:absolute;transform:scaleX(-1)}
@@ -272,12 +277,16 @@ html[lang=ur] .review .result h1:lang(en){line-height:1.25}
  .intro small{grid-row:6;margin-bottom:2rem}
  footer{min-height:5rem}
  footer span{font-size:1rem}
- .lessons{grid-template-columns:1fr;gap:1.4rem}
+ .lessons{grid-template-columns:minmax(0,1fr);gap:1.4rem}
+ .learn .entries{max-width:100%;overscroll-behavior-inline:contain}
+ .learn .entries button{flex:0 0 auto;width:auto}
+ .lessonFoot a,.lessonFoot span{min-width:0;overflow-wrap:anywhere}
+ .learn .clip>div{flex-wrap:wrap}
+ .learn .clip canvas{width:min(100%,52vh);height:auto;margin-inline:auto}
  .entries{display:flex;max-height:none;gap:.5rem;margin-top:.5rem;padding:.5rem}
  .entries button{flex-direction:column;gap:0;min-width:max-content}
  .camera{height:54svh}
  .idleCamera{height:auto;min-height:54svh}
- .clip canvas{max-height:39vh}
 }
 @media(max-width:540px){
  .brand{font-size:1.36rem}.utilities button{padding-inline:.45rem;min-width:44px}

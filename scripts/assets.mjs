@@ -1,3 +1,4 @@
+import {handSlots} from '../src/hand-slots.mjs'
 import {loadWeights} from '../src/weights.mjs'
 import { mkdirSync,copyFileSync,readFileSync,writeFileSync,readdirSync } from 'node:fs'
 const mp='node_modules/@mediapipe/holistic', ort='node_modules/onnxruntime-web/dist'
@@ -7,7 +8,7 @@ mkdirSync(vision,{recursive:true})
 const notices=['Gesture · Derived classifier and 40 mirrored landmark examples from PakistanSignLanguageDatasetV2.zip, Mohib Ullah Khan Sherwani and the SignSpeak team, Apache 2.0. https://huggingface.co/datasets/mohibkhansherwani/DynamicWordLevelPakistanSignLanguageDataset',
  'Geist by the Geist Project Authors (OFL 1.1).',readFileSync('public/fonts/geist-OFL.txt','utf8'),
  'Offline synthetic audio generated at build time with eSpeak NG via @echogarden/espeak-ng-emscripten (GPL-3.0 build tool). https://github.com/echogarden-project/espeak-ng-emscripten',
- 'MediaPipe Holistic, Google, Apache 2.0. WebGL initialization and model loading modified for Gesture. https://github.com/google-ai-edge/mediapipe',
+ 'MediaPipe Hands and Holistic, Google, Apache 2.0. WebGL initialization and model loading modified for Gesture. https://github.com/google-ai-edge/mediapipe',
  readFileSync('models/Apache-2.0.txt','utf8'),
  'ONNX Runtime Web, Copyright (c) Microsoft Corporation. All rights reserved. MIT License. https://github.com/microsoft/onnxruntime',
  readFileSync('models/onnxruntime-LICENSE.txt','utf8'),
@@ -35,6 +36,24 @@ writeFileSync(vision+'holistic.js','// Modified for Gesture: reuse worker downlo
  .replace('alpha:!1,ua:"undefined"','alpha:!1,majorVersion:"undefined"').replace(binding,
  'a.i.GL.makeContextCurrent(f);a.K=a.m.getContext("webgl2")||a.m.getContext("webgl");p.h=4'))
 for(const name of ['ort.wasm.min.js','ort-wasm-simd-threaded.wasm','ort-wasm-simd-threaded.mjs'])copyFileSync(ort+'/'+name,vision+name)
+// The optional pose-independent tracker uses the identical full landmark model.
+const hands='node_modules/@mediapipe/hands/',target='public/runtime/hands-v1/'
+mkdirSync(target,{recursive:true})
+const full=readFileSync(hands+'hand_landmark_full.tflite')
+if(!readFileSync(mp+'/holistic_solution_packed_assets.data').includes(full))throw Error('Review landmark model compatibility')
+for(const name of readdirSync(hands)){
+ if(/^(hands_solution_.*\.(js|data|wasm)|hands\.binarypb|hand_landmark_full\.tflite)$/.test(name))copyFileSync(hands+name,target+name)
+}
+const source=readFileSync(hands+'hands.js','utf8')
+const bind='a.i.GL.makeContextCurrent(g);p.h=4'
+const imports='d=b.filter(function(n){return void 0===n.simd||n.simd&&c||!n.simd&&!c})'
+if(!source.includes(bind)||!source.includes(imports))throw Error('Review Hands worker GL binding')
+writeFileSync(target+'hands.js','// Modified for Gesture: load TFLite as data and bind the worker GL texture context.\n'+
+ // The worker's original importScripts list includes a binary TFLite model.
+ // Exclude data entries as in the DOM path. modelComplexity loads the bytes.
+ source.replace(imports,'d=b.filter(function(n){return !n.data&&(void 0===n.simd||n.simd&&c||!n.simd&&!c)})')
+ .replace('alpha:!1,ua:"undefined"','alpha:!1,majorVersion:"undefined"').replace(bind,
+ 'a.i.GL.makeContextCurrent(g);a.K=a.m.getContext("webgl2")||a.m.getContext("webgl");p.h=4'))
 // Vite fingerprints the active ONNX weights and bundles their matching spec.
 copyFileSync('models/examples.bin','public/runtime/examples.bin')
-writeFileSync('public/runtime/features.js',readFileSync('src/features.js','utf8')+'\nself.loadWeights='+loadWeights.toString()+';\n'+'\nself.GestureFeatures={segment,views,chooseResult,pack};\n')
+writeFileSync('public/runtime/features.js',readFileSync('src/features.js','utf8')+'\nself.loadWeights='+loadWeights.toString()+';\nself.handSlots='+handSlots.toString()+';\nself.GestureFeatures={segment,views,chooseResult,pack};\n')

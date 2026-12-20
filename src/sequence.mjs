@@ -43,5 +43,6 @@ export function sequence(emit){
   if(seen>=12&&t-start>=1600&&t-still>=1300){finish(true);return}
   if(seen>=12&&t-previewAt>=430){previewAt=t;emit(rows.slice(),false,revision,group)}
  }
- return {push,finish:()=>finish(),get revision(){return revision}}
+ return {push,finish:()=>finish(),get revision(){return revision},get count(){return rows.length},
+  reset(){rows=[];anchor=held=undefined;seen=last=ended=previewAt=0;revision++;group++}}
 }

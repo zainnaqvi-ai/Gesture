@@ -1,4 +1,4 @@
-# Gesture V1.0.3 evaluation
+# Gesture V1.0.4 evaluation
 
 Gesture is a supervised pilot for short, user-confirmed messages. The recognition benchmark, software regressions and live composition check measure different parts of the system.
 
@@ -19,7 +19,7 @@ The [fixture extractor](scripts/fixtures.py) reads the V2 webcam subset, applies
 
 A polite attention cue can support a proposed request for a single item or for assistance, in either sign order. An object alone, competing objects, explicit subjects and negation prevent this inference. Both languages must agree on the role of the requested object and the speaker. Confirmation is required before the suggestion can be used.
 
-One four-sign sequence (Hello → Need → Water → Hungry) was submitted to Groq GPT-OSS 120B with medium reasoning and a 4,096-token completion limit. The server received one bilingual suggestion. The server and the browser validation routine accepted it for review.
+In V1.0.3, one four-sign sequence (Hello → Need → Water → Hungry) was submitted to Groq GPT-OSS 120B with medium reasoning and a 4,096-token completion limit. The server received one bilingual suggestion. The server and the browser validation routine accepted it for review.
 
 | Measurement | Single live request |
 | --- | --- |
@@ -34,7 +34,7 @@ Groq returns wording only. The server checks each language against the same poss
 
 ## Software and browser checks
 
-All **101 automated tests** passed. Coverage includes subject and negation changes, request questions, unsupported possession, duplicate suggestions, altered evidence, bilingual contradictions, incomplete responses and the 20-sign input limit.
+All **105 automated tests** passed. Coverage includes subject and negation changes, request questions, unsupported possession, duplicate suggestions, altered evidence, bilingual contradictions, incomplete responses and the 20-sign input limit.
 
 Chrome checks used synthetic camera input and mocked provider responses. They covered consent, camera shutdown, editing, stale replies, selection without another generation call, manual retry, approval before speech, independent text and audio languages, full screen and simulated voice failure.
 
@@ -52,9 +52,19 @@ The earlier visual comparison below predates the V1.0.3 startup changes. Chrome 
 
 Startup time and frame pacing varied. Preview FPS measures visible camera updates. Tracking FPS measures landmark processing. Neither measures recognition accuracy.
 
-V1.0.3 prepares the model and a blank tracking worker during the signing transition when data saving is off. Readiness requires the classifier session and the first processed camera frame. Cold starts still depend on network speed and WebGL initialization. In a local Chrome run with software WebGL and a synthetic stream, consent to the first processed frame took 37.56 s cold and 6.05 s after reload. The first blank WebGL frame alone took 34.04 s cold. The two largest model files were served from browser storage on reload. The 5 s cold and 2 s warm goals remain unverified across devices.
+V1.0.3 prepares the model and a blank tracking worker during the signing transition when data saving is off. That release required one processed frame. V1.0.4 requires at least three successful frames spanning 120 ms and withdraws readiness on a stall. Cold starts still depend on network speed and WebGL initialization. In a local Chrome run with software WebGL and a synthetic stream, consent to the first processed frame took 37.56 s cold and 6.05 s after reload. The first blank WebGL frame alone took 34.04 s cold. The two largest model files were served from browser storage on reload. The 5 s cold and 2 s warm goals remain unverified across devices.
 
 Mobile emulation in Chrome used a 720 × 960 canvas stream. Archived landmarks exercised the overlay and ONNX classifier with stalled video callbacks and rejected bitmap conversion. Blank frames exercised the real worker, compatibility path and recovery after a worker failure. These checks do not measure physical smartphone accuracy.
+
+### Mobile candidate
+
+The default Holistic tracker uses pose to locate hands. The optional Hands tracker detects palms independently. Its full landmark weights match the hand model inside Holistic. Unmirrored frames require swapping the Hands side labels. Only the fallback maps portrait x and depth into a virtual 4:3 frame for the classifier. The on-screen landmarks retain the original coordinates.
+
+In Chrome, the unfiltered Learn PSL page fit 22 English and Urdu cases from 320 px to desktop, including landscape. The camera checks cover frame stalls, bitmap failure and timeout, worker failure, rotation, low-rate input, restart and shutdown.
+
+An exploratory test sampled four PSL dictionary demonstrations at 15 FPS, centering each signer on a 480 × 640 canvas. Both trackers found hands in each video. Holistic accepted none of eight segments. The optional path recognized one Need segment. It rejected the other Need segment and both segments each for Hello, Water and Help as weak. The videos differ from training examples in framing and sign execution. These observations cannot estimate accuracy on phones. The archived regression checks do not test camera extraction.
+
+An unlabeled moving palm produced a Hello prediction during slowed playback. False positives remain possible. Physical mobile recognition remains unverified. Test one hand at a time, then both, in portrait and landscape. Check that the diagnostic frame count rises, hand counts respond and the overlay follows the fingers. Review the final rejection reason before assuming a camera fault.
 
 ## Reproduce the checks
 
@@ -69,7 +79,9 @@ npm run build
 Start `npm run dev` on port 5180 and `npm run preview` on port 4180 in separate terminals. Run these checks in a third terminal.
 
 ```sh
-node scripts/refresh.mjs\nnode scripts/mobile.mjs
+node scripts/refresh.mjs
+node scripts/learn.mjs
+node scripts/mobile.mjs
 node scripts/message-ui.mjs --choices
 node scripts/message-ui.mjs --failures
 node scripts/smoke.mjs --flow-only --speech-outage
