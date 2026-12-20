@@ -10,10 +10,8 @@ import * as desktop from './desktop/engine'
 // never the resizable camera panel, and keep compact touch devices on Tasks.
 const desktopInput=Math.min(screen.width,screen.height)>=600 &&
  (matchMedia('(any-pointer: fine)').matches || matchMedia('(any-hover: hover)').matches)
-const useMobile=device().mobile && !desktopInput
-// Version B is the desktop default. Retain the explicit comparison and rollback links.
-const route=new URLSearchParams(location.search).get('desktop')
-export const restored=route==='original'||(route!=='v107'&&!useMobile)
+// Only the mobile profile uses the shared tracker. Desktop always runs Version B.
+export const restored=desktopInput || !device().mobile
 
 export const initModel=restored?desktop.initModel:shared.initModel
 export const Capture=restored?DesktopCapture:SharedCapture

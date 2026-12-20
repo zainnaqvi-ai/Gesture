@@ -1,7 +1,7 @@
 # Desktop restoration
 
 - [x] Step 1 · 2026-12-20 · V1.0.4 at 1715e1a is the last pre-1.0.5 build. Untagged. Nearest tag is gesture-v1.0.3 at 2637581.
-- [x] Step 2 · 2026-12-20 · Isolated 1715e1a engine, sequence, weights loader, worker and capture for non-touch desktop. V1.0.7 remains available at ?desktop=v107.
+- [x] Step 2 · 2026-12-20 · Isolated 1715e1a engine, sequence, weights loader, worker and capture for non-touch desktop. The previous V1.0.7 rollback link was retired when Version B became permanent.
 - [x] Step 3 · 2026-12-20 · Desktop canvas draws green for either hand. Tracking loss clears rejection feedback. Tracker controls and diagnostics require ?debug=1.
 - [x] Step 4 · 2026-12-20 · 1,209/1,209 archived decisions matched. Two synchronized camera-preview replays matched on 490/490 rows, 10/10 finals and 17/17 windows. CI covers archive, overlay, hand loss and absent guides.
 - [x] Step 5 · 2026-12-20 · Mirroring preserved the raw off-center camera position (first lesson x=447/640). One clip-wide translation centers all 40 animated lessons in each language. 22 layouts passed.
@@ -33,6 +33,6 @@ Two desktop screen recordings supplied camera crops at 10 fps (450 signing frame
 
 ## Historical desktop comparison
 
-- [x] Recovered V1.0.1 (9e9e8ca) desktop signing, including blue/green landmarks, camera startup, Holistic worker, original loader, segmentation and feedback. The comparison URL pins ?desktop=original.
+- [x] Recovered V1.0.1 (9e9e8ca) desktop signing, including blue/green landmarks, camera startup, Holistic worker, original loader, segmentation and feedback. Desktop now uses Version B directly. Both / and /?desktop=original loaded the same build, camera constraints, Holistic and ONNX assets. Desktop query switches are retired.
 - [x] Two local builds agreed on 162 camera replay frames, 18 ONNX calls, six labelled examples, six unrelated movements and idle/frozen controls. 115 tests and 1,209 archived decisions passed.
 - [x] User approved Version B on a physical webcam. Verified the default desktop URL loads its Holistic worker, ONNX runtime and original signing interface. Mobile routing checks passed.

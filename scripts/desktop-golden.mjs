@@ -38,7 +38,7 @@ try{
    return canvas.captureStream(25)
   }
  })
- for(const query of ['','?debug=1']){
+ for(const query of ['','?desktop=original','?debug=1']){
   await p.goto(url+query)
   assert(await p.evaluate(async()=> (await import('/src/camera.ts')).restored))
   await p.getByRole('button',{name:'Start Signing'}).click()
@@ -86,15 +86,14 @@ try{
   await tab.goto(url)
   const route=()=>tab.evaluate(async()=> (await import('/src/camera.ts')).restored)
   assert.equal(await route(),desktop)
+  // Compare both entries with the same screen before Playwright resizes it.
+  await tab.goto(url+'?desktop=original')
+  assert.equal(await route(),desktop)
   await tab.setViewportSize({width:1100,height:650})
   assert.equal(await route(),desktop)
-  if(!desktop){
-   await tab.goto(url+'?desktop=original')
-   assert.equal(await route(),true)
-  }
   await tab.close()
  }
  await p.goto(url+'?desktop=v107')
- assert.equal(await p.evaluate(async()=> (await import('/src/camera.ts')).restored),false)
- console.log('Desktop constraints, blue and green overlays, hand loss, no guide/calibration, debug gating and V1.0.7 rollback passed')
+ assert.equal(await p.evaluate(async()=> (await import('/src/camera.ts')).restored),true)
+ console.log('Desktop constraints, blue and green overlays, hand loss, no guide/calibration, debug gating and fixed Version B desktop routing passed')
 }finally{await browser.close()}
