@@ -1,93 +1,121 @@
 # Gesture
 
-**Your hands. Your voice.** · میرے اشارے، میری آواز
+**Turn Pakistan Sign Language signs into messages you can review, read and play aloud in English or Urdu.**
 
-Gesture helps Pakistan Sign Language (PSL) signers share short messages with people who may not know PSL. Sign on camera, check the recognized signs and approve a message in English or Urdu before playing it aloud.
+Gesture recognizes 40 selected PSL signs through a webcam. The signer can correct the sequence, consider a suggested interpretation and decide what to share. This supervised pilot was built for the Pak Angels Generative & Agentic AI Cohort 12 Midterm Hackathon.
 
-![Gesture welcome screen showing the hand and Start Signing control](docs/gesture.png)
+![Gesture welcome screen with the Start Signing button and an illustrated hand showing tracked landmarks](docs/gesture.png)
 
-## At a reception desk
+## Problem and purpose
 
-A signer and a receptionist may have no shared language. The signer can use **Hello → Need → Help**, correct any misread signs and decide whether a first-person request expresses their intent. The receptionist can read the message in full screen or hear it spoken.
+At a reception desk, a signer and a staff member may have no shared language. Gesture gives the signer a way to express a short request and the listener a way to read or hear it. The Pakistan-first design supports the inclusion goal of [UN SDG 10, Target 10.2](https://sdgs.un.org/goals/goal10). Its impact on independent communication still needs evaluation with Deaf PSL signers.
 
-This Pakistan-first pilot for the Pak Angels Generative & Agentic AI Cohort 12 Midterm Hackathon addresses a barrier to social inclusion under [SDG 10, Target 10.2](https://sdgs.un.org/goals/goal10). Listener comprehension, time saved and independent use still need evaluation with Deaf PSL signers.
+## Key capabilities
 
-## Using Gesture
+| Task | What the signer controls |
+| --- | --- |
+| Learn and sign | Explore 40 entries with mirrored examples and dictionary links. Allow camera access, then sign one word at a time. |
+| Review | Watch live hand tracking, remove mistakes and compose a sequence of up to 20 signs. |
+| Interpret | Compare grounded suggestions, check which signs were left out and confirm the intended meaning. |
+| Share | Choose English or Urdu independently for text and audio. Approve the message before playback. |
+| Adjust the interface | Use keyboard navigation, right-to-left Urdu, larger text, high contrast, reduced motion or full-screen messages. |
 
-1. Open **Learn PSL** for 40 sign entries, mirrored landmark examples and dictionary video links.
-2. Select **Start Signing** and allow camera access when prompted. Wait for the ready cue. Sign one word at a time, lowering both hands for roughly a second between signs.
-3. Review up to 20 signs. Remove mistakes and repeat them. Select **Finish signing**, then **Compose message**.
-4. Check each proposed meaning and any signs left out. Confirm only if the wording fits. Edit your signs or choose another suggestion without another API request. If composition fails, the original signs remain available for editing and manual retry.
-5. Choose text and audio languages independently. Check both translations, select **Approve message** and then **Play**.
-
-V1 uses a live camera and a limited vocabulary. It cannot interpret unrestricted PSL, replace a qualified interpreter or reliably handle urgent situations.
-
-## Architecture
+## System architecture
 
 ```mermaid
 flowchart TD
-  Camera[Camera with permission] --> Preview[Native browser preview]
-  Camera --> MP[MediaPipe Holistic]
-  MP --> Features[Segment signs and extract temporal features]
-  Features --> Model[ONNX Runtime Web classifier]
-  Model --> Review[Reject uncertain signs and review sequence]
-  Review -->|Reviewed IDs| API[Netlify composition function]
-  API --> RAG[Retrieve PSL meanings and evidence]
-  RAG --> Groq[Groq GPT-OSS 120B]
-  Groq --> Check[Validate bilingual candidates]
-  Check -->|One bounded repair| Groq
-  Check -->|Grounded| Choice[Choose or clarify meaning]
-  API -->|Unavailable| Local[Original signs and retry]
-  Check -->|No valid wording| Local
-  Local --> Review
-  Choice -->|Edit| Review
-  Choice --> Approval[Review text and approve]
-  Approval -->|Play| Device[Local voice or available clips]
-  Approval -->|Urdu Play if configured| Sarah[ElevenLabs Sarah]
+  subgraph Browser
+    Camera[Camera with permission] --> Hands[MediaPipe hand landmarks]
+    Hands --> Model[Temporal features and local ONNX classifier]
+    Model --> Review[Reject uncertain predictions and review signs]
+  end
+  Review -->|Compose with reviewed sign IDs| API[Netlify composition function]
+  API -->|Validated suggestions| Confirm[Choose meaning and confirm inferences]
+  API -->|Unavailable or unverified| Retry[Original signs with edit and retry]
+  Retry --> Review
+  Confirm -->|Edit| Review
+  Confirm --> Text[English and Urdu text]
+  Text --> Play[Approve and select Play]
+  Play --> Local[Available device voices or matching local clips]
+  Play -->|Optional approved Urdu| Voice[Netlify speech function and ElevenLabs]
 ```
 
-**Recognition.** React and TypeScript keep the preview separate from tracking. A worker handles one frame at a time where supported. Six temporal bins summarize shape, movement and hand presence. A kernel ridge classifier runs locally with calibrated rejection checks and single-hand normalization.
+## AI architecture
 
-**Generation.** The server retrieves each relevant PSL meaning once and keeps the order of all sign occurrences. Groq GPT-OSS 120B uses medium reasoning and returns only bilingual wording. Gesture matches English and Urdu to the same supported meaning, checks subjects and negation, and records which signs are explicit, proposed or unresolved. The browser verifies this mapping again. One composition can offer up to three distinct suggestions. Inferred requests require confirmation. A failed check can receive one correction if time and quota allow.
+Recognition identifies individual signs. Generative AI supplies the grammar and conversational intent that isolated labels leave open. For example, **Tissue → Need** could become **“Could I have a tissue?”** and **“کیا مجھے ٹشو پیپر مل سکتا ہے؟”**. The signer decides whether that request fits.
 
-**Access.** An original static hand appears first. Capable devices load the articulated WebGL2 hand in a worker with interactive lighting and landmarks. Decorative rendering stops as signing begins. Lighter rendering, reduced motion, high contrast, larger text, keyboard controls, skippable transitions and Urdu right-to-left layout are supported. Open `/?visual=c` for the stable fallback.
+```mermaid
+flowchart TD
+  IDs[Ordered sign occurrences] --> RAG[Retrieve unique PSL meanings and relevant relationships]
+  RAG --> LLM[Groq GPT-OSS 120B with medium reasoning]
+  LLM --> Words[Up to three bilingual suggestions]
+  IDs --> Evidence[Server derives possible meanings for each occurrence]
+  Words --> Check[Check both languages against the same meaning]
+  Evidence --> Check
+  Check -->|Valid| Map[Map explicit, inferred and unresolved signs]
+  Map --> Choice[Remove duplicates and verify again in the browser]
+  Choice --> Signer[Signer confirms or edits]
+  Check -->|One eligible correction within quota| LLM
+  Check -->|No valid suggestion| Help[Return to sign review]
+```
 
-**Privacy and speech.** Video and landmarks stay in the browser. Leaving Signing, losing focus or switching off the camera stops capture. Compose sends reviewed IDs to the server and relevant context to Groq. English uses local device voices where available. Urdu Play can send approved Urdu to ElevenLabs for Sarah. Local Urdu prefers a Pakistani voice. Bundled clips cover known wording only. Clip requests can reveal phrase indices to the host. Pronunciation and availability vary.
+Retrieval keeps each sign occurrence in order, including repetitions. Groq generates wording only. The server checks subjects, objects, negation and coverage before assigning evidence. An unrelated object can stay visible for clarification without becoming a claim of ownership. Switching suggestions uses no additional generation request.
 
-## Evaluation
+## Technology stack
 
-| Local check | Result |
+| Domain | Implementation |
 | --- | --- |
-| Supported archived webcam clips | 620 correct, 94 rejected and 2 wrong out of 716 |
-| Unsupported webcam clips | 11 accepted out of 493 |
-| Frozen recognition decisions | 1,209 of 1,209 unchanged |
-| Unit and mocked regression tests | 90 passed |
-| GPT-OSS 120B live check | One grounded suggestion from one request, 1,415 tokens |
+| Interface | React, TypeScript, Vite, WebGL and Web Workers |
+| Computer vision | MediaPipe Holistic and hand landmarks |
+| Machine learning | Temporal kernel ridge classifier with ONNX Runtime Web |
+| Retrieval and generation | PSL lexicon, contextual rules and Groq structured JSON |
+| Speech | Web Speech API, build-time eSpeak NG clips and optional ElevenLabs Sarah for Urdu |
+| Hosting | Static Vite build and Netlify Functions |
 
-The 86.6% recognition result covers 36 classes in a device-held-out archive. Signer identities were unavailable. Help, Need, Doctor and Hungry have no webcam examples in that evaluation. See [methodology and reproduction](FEASIBILITY.md).
+## Engineering evaluation
 
-## Run locally
+| Check | Observed result |
+| --- | --- |
+| Vocabulary | 40 signs, with 36 represented in the archived webcam split |
+| Supported webcam examples | 620/716 correct (86.6%), including rejections in the denominator |
+| Unsupported webcam examples | 11/493 incorrectly accepted (2.2%) |
+| Recognition regression | 1,209/1,209 decisions unchanged |
+| Automated tests | 90 passed |
+| One live ten-sign composition | One accepted candidate, 1,415 total tokens, 1,911 ms |
 
-Use Node.js 24, npm and a WebGL-enabled Chrome or Edge browser. The trained model is included.
+The composition metrics describe a single request. The recognition split held out a device category. [Evaluation methods, limitations and reproduction](FEASIBILITY.md) explain what these checks establish.
+
+## Getting started
+
+Use Node.js 24, npm and a WebGL-capable browser. The trained model is included.
 
 ```sh
+git clone https://github.com/zainnaqvi-ai/Gesture.git
+cd Gesture
 npm ci
 npm test
 npm run dev
 ```
 
-Open [Gesture locally](http://127.0.0.1:5180/). Camera access requires localhost or HTTPS. For cloud features, copy `.env.example` to a private `.env` if absent. Set `GROQ_API_KEY` for composition and `ELEVENLABS_API_KEY` for optional Urdu speech. Restart the server. Keep keys out of Git and client variables. Without a Groq key you can still review signs, but AI composition is unavailable. Without the optional speech key Gesture tries local playback.
+Open [localhost:5180](http://127.0.0.1:5180/). To enable cloud features locally, copy [.env.example](.env.example) to `.env`, set the required values and restart the server. Keep keys out of Git and browser variables.
 
-## Netlify
+| Server variable | Purpose |
+| --- | --- |
+| `GROQ_API_KEY` | Required for contextual composition. Without it, recognized signs remain editable. |
+| `ELEVENLABS_API_KEY` | Optional Urdu speech. Local playback depends on the available voice or an matching clip. |
 
-Connect the GitHub repository to Netlify for continuous deployment from `main`. Use the repository root, Node.js 24, build command `npm run build`, publish directory `dist` and functions directory `netlify/functions`. See [netlify.toml](netlify.toml). Scope keys to production Functions only and keep them out of untrusted previews.
+For a production build, run `npm run build`, then `npm run preview` and open [localhost:4180](http://127.0.0.1:4180/).
 
-The functions declare `/api/compose` and `/api/speech` directly. Configured [per-IP limits](https://docs.netlify.com/manage/security/secure-access-to-sites/rate-limiting/) are respectively 12 and 5 requests per minute. Keep provider caps enabled. Verify HTTPS permissions, headers, function routing and rate enforcement on the host.
+### Netlify
 
-## Next steps
+Use the repository root on `main`, Node.js 24, build command `npm run build`, publish directory `dist` and functions directory `netlify/functions`. Set keys for production Functions only. Keep them out of untrusted previews. Verify HTTPS camera access, both API routes and rate limits on the host. See [netlify.toml](netlify.toml).
 
-Evaluate comprehension with Deaf PSL users, collect consented signer-separated test data, review Urdu phrasing and pronunciation with native speakers and test lower-powered phones before expanding vocabulary.
+## Privacy, limitations and responsible use
 
-## Credits and licensing
+Video and landmarks stay in the browser. Composing sends reviewed sign IDs to the server and relevant context to Groq. Optional cloud playback sends approved Urdu text to ElevenLabs. Requests for local clips can reveal phrase indices to the host.
 
-The classifier and examples derive from [SignSpeak V2](https://huggingface.co/datasets/mohibkhansherwani/DynamicWordLevelPakistanSignLanguageDataset). Demonstrations link to the [Pakistan Sign Language dictionary](https://psl.org.pk/dictionary). See [notices](NOTICES.md) for data, library, font, graphic and audio terms. No blanket open-source license is granted for the original application.
+Gesture covers a limited vocabulary. Use it under supervision and verify the message before sharing. Use a qualified interpreter for high-stakes communication. Real-world accuracy with new signers, accessibility with screen readers and hosted performance remain open evaluation tasks.
+
+## Acknowledgements and licensing
+
+The classifier uses [SignSpeak V2 data](https://huggingface.co/datasets/mohibkhansherwani/DynamicWordLevelPakistanSignLanguageDataset). Learning resources link to the [Pakistan Sign Language dictionary](https://psl.org.pk/dictionary). See [attribution and licensing notices](NOTICES.md) for the data, models, fonts, artwork, software and services. No separate open-source license is granted for Gesture’s original code or artwork.

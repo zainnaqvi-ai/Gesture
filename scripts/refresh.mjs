@@ -62,5 +62,5 @@ try{
  assert.equal(await fallback.getAttribute('src')===expected,true)
  assert.equal(await page.locator('html[data-spatial=on]').count(),0)
  assert.deepEqual(errors,[])
- console.log('Default, refresh, pointer, mesh failure, consent, reduced motion and Phase C passed')
+ console.log('Default, refresh, pointer, mesh failure, consent, reduced motion and static fallback passed')
 }finally{await browser.close()}

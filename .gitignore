@@ -5,8 +5,7 @@ dist/
 .env.*
 !.env.example
 .netlify/
-/.validation/*
-/.validation/station/*
+/.validation/
 /.idea/
 /.venv/
 __pycache__/

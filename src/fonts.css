@@ -1,4 +1,4 @@
-/* Same WOFF2 files as the Phase B English/Urdu interface. OFL notices via scripts/assets.mjs. */
+/* English and Urdu interface fonts. OFL notices via scripts/assets.mjs. */
 @font-face{font-family:'Noto Nastaliq Urdu';font-weight:400;font-display:swap;src:url('@fontsource/noto-nastaliq-urdu/files/noto-nastaliq-urdu-arabic-400-normal.woff2') format('woff2')}
 @font-face {
   font-family: 'Manrope Variable';
