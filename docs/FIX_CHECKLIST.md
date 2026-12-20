@@ -6,7 +6,7 @@
 - [x] Step 4 · 2026-12-20 · 1,209/1,209 archived decisions matched. Two synchronized camera-preview replays matched on 490/490 rows, 10/10 finals and 17/17 windows. CI covers archive, overlay, hand loss and absent guides.
 - [x] Step 5 · 2026-12-20 · Mirroring preserved the raw off-center camera position (first lesson x=447/640). One clip-wide translation centers all 40 animated lessons in each language. 22 layouts passed.
 - [x] Step 6 · 2026-12-20 · Chrome 159, Edge 159 and Firefox 162 (fine-pointer preference) passed recorded-frame camera, real Holistic overlay, shutdown and ONNX Hello checks. No physical webcam run.
-- [ ] Step 7 · 2026-12-20 · Pending deployment.
+- [x] Step 7 · 2026-12-20 · [CI passed](https://github.com/zainnaqvi-ai/Gesture/actions/runs/50636937329) for 5c14f43. Netlify assets matched. [Desktop](https://meetgesture.netlify.app/) and [V1.0.7 signing rollback](https://meetgesture.netlify.app/?desktop=v107) loaded the expected workers before consent without opening the camera.
 
 ## Replay conditions
 
