@@ -1,4 +1,4 @@
-# Gesture
+# Gesture V1.0.2
 
 **Turn Pakistan Sign Language signs into messages you can review, read and play aloud in English or Urdu.**
 
@@ -102,7 +102,7 @@ Open [localhost:5180](http://127.0.0.1:5180/). To enable cloud features locally,
 | Server variable | Purpose |
 | --- | --- |
 | `GROQ_API_KEY` | Required for contextual composition. Without it, recognized signs remain editable. |
-| `ELEVENLABS_API_KEY` | Optional Urdu speech. Local playback depends on the available voice or an matching clip. |
+| `ELEVENLABS_API_KEY` | Optional Urdu speech. Local playback depends on an available voice or a matching clip. |
 
 For a production build, run `npm run build`, then `npm run preview` and open [localhost:4180](http://127.0.0.1:4180/).
 
@@ -110,9 +110,11 @@ For a production build, run `npm run build`, then `npm run preview` and open [lo
 
 Use the repository root on `main`, Node.js 24, build command `npm run build`, publish directory `dist` and functions directory `netlify/functions`. Set keys for production Functions only. Keep them out of untrusted previews. Verify HTTPS camera access, both API routes and rate limits on the host. See [netlify.toml](netlify.toml).
 
-## Privacy, limitations and responsible use
+## Privacy by Design and Responsible Use
 
-Video and landmarks stay in the browser. Composing sends reviewed sign IDs to the server and relevant context to Groq. Optional cloud playback sends approved Urdu text to ElevenLabs. Requests for local clips can reveal phrase indices to the host.
+**Camera and recognition.** Gesture neither uploads nor records webcam footage. MediaPipe extracts hand landmarks locally, and ONNX Runtime Web classifies signs in your browser. Camera capture stops when you leave Signing, hide the tab or switch focus away from the browser window.
+
+**Composition and speech.** When you select **Compose message**, Gesture sends the reviewed sign IDs to the server, which sends the sequence and relevant context to Groq. Optional cloud playback sends approved Urdu text to ElevenLabs. Requests for bundled audio clips can reveal phrase indices to the host.
 
 Gesture covers a limited vocabulary. Use it under supervision and verify the message before sharing. Use a qualified interpreter for high-stakes communication. Real-world accuracy with new signers, accessibility with screen readers and hosted performance remain open evaluation tasks.
 
