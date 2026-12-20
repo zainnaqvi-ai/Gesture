@@ -1,3 +1,4 @@
+import {version} from './profile.mjs'
 import {useState} from 'react'
 import {classify,modelStatus,type Tracker} from './engine'
 import {resources} from './measure.mjs'
@@ -10,13 +11,14 @@ export function describe(v:HTMLVideoElement,tr:Tracker|undefined){
  const facing=['user','environment','left','right'].includes(facingMode??'')?facingMode:'?'
  const w=v.videoWidth,h=v.videoHeight
  return [
-  'Gesture 1.0.5 · LIVE',
+  'Gesture '+version+' · LIVE',
   (w?w+'×'+h+' '+(h>w?'portrait':'landscape'):'camera pending')+' · readyState '+v.readyState+' · '+(v.paused?'paused':'playing'),
   'Track '+(width||'?')+'×'+(height||'?')+' '+(frameRate?.toFixed(1)??'?')+'fps '+facing,
   'Display '+v.clientWidth+'×'+v.clientHeight+' DPR '+devicePixelRatio+' '+(screen.orientation?.type??'?'),
   'ONNX '+modelStatus.state+' · WASM threads '+(window.ort?.env.wasm.numThreads??'?'),
   'SIMD '+simd+' · isolated '+!!globalThis.crossOriginIsolated+' · SAB '+(typeof SharedArrayBuffer==='function'),
   (tr?.handsOnly?'Hands':'Holistic')+' · '+(tr?.mode||'starting')+' · '+(tr?.scheduler||'—')+' / '+(tr?.extraction||'—'),
+  tr?.config&&'Configuration '+tr.config.id,
   s?.fallback&&'Recovered via compatibility after '+s.fallback,
   s&&'Seen '+s.seen+' · skipped '+s.skipped+' · sent '+s.sent+' at '+s.dimensions,
   s&&'Detector '+s.ms+'ms · timestamp '+s.clock+'ms',

@@ -11,11 +11,12 @@ export function Languages({value,set,label}:{value:Language;set:(v:Language)=>vo
   <button lang="ur" aria-pressed={value==='ur'} onClick={()=>set('ur')}>اردو</button>
  </div>
 }
-export function Settings({cloud}:{cloud:boolean}){
+export function Settings({cloud,calibrate}:{cloud:boolean;calibrate?:()=>void}){
  const {prefs:p,change,t}=usePrefs()
 
  return <section className="page settings">
   <h1>{t('Settings','ترتیبات')}</h1>
+  {calibrate&&<div className="row">{t('Hand tracking','ہاتھوں کی شناخت')}<button onClick={calibrate}>{t('Calibrate camera','کیمرہ ترتیب دیں')}</button></div>}
   {(['ui','text'] as const).map((k,i)=>{
    const label=[t('Interface language','انٹرفیس کی زبان'),t('Message language','پیغام کی زبان')][i]
    return <div className="row" key={k}>{label}<Languages label={label} value={p[k]} set={v=>change({[k]:v})}/></div>
@@ -74,7 +75,7 @@ export function About(){
   <h2>{t('Accessibility','رسائی')}</h2>
   <p>{t('Choose text and speech languages separately. Open a message in full screen or use Settings to enlarge text, increase contrast, reduce motion or adjust speech speed.','تحریر اور آواز کی زبان الگ الگ منتخب کریں۔ پیغام پوری سکرین پر دیکھیں۔ ترتیبات میں متن بڑا کریں، رنگوں کا تضاد بڑھائیں یا حرکت اور آواز کی رفتار بدلیں۔')}</p>
   <h2>{t('Privacy','رازداری')}</h2>
-  <p>{t('Camera frames stay on your device. Compose sends reviewed signs to our server and relevant meanings and examples to Groq when available. Urdu playback can send approved wording to ElevenLabs. Gesture saves only your preferences in this browser.','کیمرے کی ویڈیو آپ کے آلے پر رہتی ہے۔ پیغام بناتے وقت منتخب اشارے سرور کو اور متعلقہ معنی اور مثالیں گروک کو بھیجی جا سکتی ہیں۔ اردو سننے پر منظور شدہ عبارت الیون لیبز کو بھیجی جا سکتی ہے۔ جیسچر براؤزر میں صرف آپ کی ترتیبات محفوظ کرتا ہے۔')}</p>
+  <p>{t('Camera frames stay on your device. Compose sends reviewed signs to our server and relevant meanings and examples to Groq when available. Urdu playback can send approved wording to ElevenLabs. Gesture saves preferences and the selected tracking setup in this browser. Diagnostic recording is optional and local.','کیمرے کی ویڈیو آپ کے آلے پر رہتی ہے۔ پیغام بناتے وقت منتخب اشارے سرور کو اور متعلقہ معنی اور مثالیں گروک کو بھیجی جا سکتی ہیں۔ اردو سننے پر منظور شدہ عبارت الیون لیبز کو بھیجی جا سکتی ہے۔ جیسچر براؤزر میں آپ کی ترجیحات اور کیمرے کی ترتیبات محفوظ کرتا ہے۔ آزمائشی ریکارڈنگ اختیاری اور مقامی ہے۔')}</p>
   <h2>{t('Credits and licensing','حوالہ جات اور لائسنس')}</h2>
   <p>{t('Training examples come from Mohib Ullah Khan Sherwani and the SignSpeak team under Apache 2.0. Dictionary videos belong to their publishers. Independent PSL review is pending.','تربیتی نمونے محب اللہ خان شیروانی اور سائن اسپیک ٹیم سے اپاچی ۲ کے تحت لیے گئے ہیں۔ ویڈیوز کے حقوق ان کے مالکان کے پاس ہیں۔ اشاروں کی زبان کے ماہرین سے آزادانہ جائزہ باقی ہے۔')}</p>
   <a href="https://elevenlabs.io/" rel="noreferrer" target="_blank">{t('Cloud speech by elevenlabs.io · noncommercial use','آن لائن آواز از elevenlabs.io · غیر تجارتی استعمال')} <ArrowUpRight/></a>

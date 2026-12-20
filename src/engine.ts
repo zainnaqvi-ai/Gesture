@@ -1,3 +1,4 @@
+import {standard,inputSize} from './profile.mjs'
 import {observeHands,sampleLight,resources} from './measure.mjs'
 import {handSlots} from './hand-slots.mjs'
 import {loadWeights} from './weights.mjs'
@@ -76,22 +77,28 @@ export async function classify(rows:Row[],onRun?:()=>void):Promise<Decision>{
 // The latest partial may be dropped. Completed segments always resolve in order.
 export function session(report:(decision:Decision,final:boolean,ms:number)=>void,fail:()=>void,onRun?:()=>void){
  let queue=Promise.resolve(),busy=false,stopped=false
- let group=-1,previous=''
+ let group=-1,previous='',epoch=0
  const splitter=sequence((rows:Row[],final:boolean,id:number,span:number)=>{
   if(!final&&busy)return
+  const generation=epoch
   busy=true
   queue=queue.then(async()=>{
-   if(stopped||(!final&&splitter.revision!==id))return
+   if(stopped||generation!==epoch||(!final&&splitter.revision!==id))return
    const t=performance.now(),result=await classify(rows,onRun)
+   if(generation!==epoch)return
    if(final&&group===span&&previous===result.label)return
    if(final&&result.label!=='unknown'){group=span;previous=result.label}
    if(!stopped&&(final||splitter.revision===id))report(result,final,performance.now()-t)
   }).catch(()=>{if(!stopped){stopped=true;fail()}}).finally(()=>{busy=false})
  })
- return {push:splitter.push,reset:splitter.reset,get count(){return splitter.count},finish:()=>{splitter.finish();return queue},cancel:()=>{stopped=true}}
+ return {push:splitter.push,reset:()=>{epoch++;splitter.reset()},get count(){return splitter.count},finish:()=>{splitter.finish();return queue},cancel:()=>{stopped=true}}
 }
 export class Tracker{
- constructor(readonly handsOnly=false,private direct=false){}
+ constructor(readonly config=standard,private direct=false){}
+ get handsOnly(){return this.config.hands}
+ private input=[0,0]
+ private width=0
+ private height=0
  stats=diagnostics?{seen:0,skipped:0,sent:0,ms:0,clock:0,dimensions:'—',next:0,source:'—',input:'—',samples:0,changes:0,previewChanges:0,flat:0,lastBox:'',boxes:[] as string[],raw:0,files:'',fallback:''}:undefined
  private inspect=false
  worker?:Worker
@@ -109,15 +116,16 @@ export class Tracker{
  private static spare?:Tracker
  private static expiry=0
  // Prepare one blank worker during the consent transition. No media is requested.
- static prepare(){
+ static prepare(config=standard){
   if(Tracker.spare||!window.OffscreenCanvas||!window.Worker||document.hidden)return
-  const t=Tracker.spare=new Tracker()
+  const t=Tracker.spare=new Tracker(config)
   Tracker.expiry=window.setTimeout(Tracker.discard,30000)
   t.start().catch(()=>{if(Tracker.spare===t)Tracker.discard()})
  }
- static take(){
+ static take(config=standard){
+  if(Tracker.spare?.config.id!==config.id)Tracker.discard()
   clearTimeout(Tracker.expiry)
-  const t=Tracker.spare??new Tracker()
+  const t=Tracker.spare??new Tracker(config)
   Tracker.spare=undefined
   return t
  }
@@ -132,6 +140,7 @@ export class Tracker{
   try{
    if(this.direct)return this.compatibility()
    if(!window.OffscreenCanvas||!window.Worker)throw Error('Worker unsupported')
+   if(this.config.cpu)this.mode='Worker · CPU'
    const w=this.worker=new Worker(this.handsOnly?'/tracker.js?hands':'/tracker.js')
    w.onmessage=({data})=>{
     const p=this.pending.get(data.id);if(!p)return
@@ -160,9 +169,7 @@ export class Tracker{
   if(this.stopped)throw Error('Stopped')
   const Vision=this.handsOnly?window.Hands:window.Holistic
   const mp=this.mp=new Vision({locateFile:(name:string)=>root+name})
-  mp.setOptions(this.handsOnly?
-   {selfieMode:false,modelComplexity:1,maxNumHands:2,minDetectionConfidence:.4,minTrackingConfidence:.4,useCpuInference:true}:
-   {selfieMode:false,modelComplexity:1,smoothLandmarks:true,minDetectionConfidence:.4,minTrackingConfidence:.4,enableSegmentation:false,refineFaceLandmarks:false})
+  mp.setOptions(this.handsOnly?{...this.config.options,useCpuInference:true}:this.config.options)
   mp.onResults((r:unknown)=>{
    if(this.inspect&&this.stats)this.stats.boxes=observeHands(r,this.handsOnly)
    this.last=window.GestureFeatures.pack(this.handsOnly?handSlots(r):r)
@@ -178,7 +185,7 @@ export class Tracker{
    // Cold WASM fetch and the first GPU shader compilation can outlast a normal frame.
    const timer=setTimeout(()=>{this.pending.delete(id);reject(Error('Tracking timed out'))},id<=2?90000:8500)
    this.pending.set(id,{resolve:d=>{clearTimeout(timer);resolve(d)},reject:e=>{clearTimeout(timer);reject(e)}})
-   try{this.worker.postMessage({id,image,time,inspect,measure},image?[image]:[])}
+   try{this.worker.postMessage({id,image,time,inspect,measure,options:id===1?this.config.options:undefined},image?[image]:[])}
    catch{image?.close();this.pending.get(id)?.reject(Error('Frame transfer failed'));this.pending.delete(id)}
   })
  }
@@ -209,8 +216,10 @@ export class Tracker{
   const t=performance.now()
   const width='videoWidth' in video?video.videoWidth:video.width
   const height='videoHeight' in video?video.videoHeight:video.height
-  const scale=Math.min(1,640/Math.max(width,height))
-  const w=Math.round(width*scale),h=Math.round(height*scale)
+  if(this.width!==width||this.height!==height){
+   this.width=width;this.height=height;this.input=inputSize(width,height,this.config.size)
+  }
+  const w=this.input[0],h=this.input[1]
   const stats=fixture?undefined:this.stats
   this.inspect=!!stats
   const measure=!!stats&&t>=stats.next
@@ -240,7 +249,7 @@ export class Tracker{
      measured(result.light)
     }
     if(result.row?.length!==126)throw Error('Missing landmarks')
-    return {...result,copy}
+    return {row:result.row,ms:result.ms,copy}
    }catch(e){
     if(fixture)throw e // Never count a different backend as a passing probe.
     if(stats)stats.fallback='worker frame'
@@ -262,7 +271,7 @@ export class Tracker{
  }
  close(){if(this.stopped)return;this.stopped=true;this.rejectAll(Error('Stopped'));this.worker?.terminate();this.mp?.close()}
 }
-export function streamFrames(video:HTMLVideoElement,tracker:Tracker,emit:(r:Row,ts:number)=>void,stats:(s:Perf)=>void,fail:(e:Error)=>void){
+export function streamFrames(video:HTMLVideoElement,tracker:Tracker,emit:(r:Row,ts:number,ms:number)=>void,stats:(s:Perf)=>void,fail:(e:Error)=>void){
  let pending=Promise.resolve()
  let stopped=false,busy=false,token=0,n=0,ms=0,copy=0,first=performance.now(),frames=0,lastCount=0
  let supports=typeof video.requestVideoFrameCallback==='function'&&typeof video.cancelVideoFrameCallback==='function'
@@ -317,7 +326,7 @@ export function streamFrames(video:HTMLVideoElement,tracker:Tracker,emit:(r:Row,
   pending=tracker.frame(video,clock).then(r=>{
    if(stopped||video.videoWidth!==w||video.videoHeight!==h)return
    if(sample){sample.ms=Math.round(r.ms);if(sample.boxes.length){sample.raw++;sample.lastBox=sample.boxes.join(', ')}}
-   n++;ms+=r.ms;copy+=r.copy;emit(r.row,now)
+   n++;ms+=r.ms;copy+=r.copy;emit(r.row,now,r.ms)
   }).catch(e=>{if(!stopped)fail(e)}).finally(()=>{busy=false})
  }
  next()

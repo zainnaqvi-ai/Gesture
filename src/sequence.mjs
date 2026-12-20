@@ -22,9 +22,9 @@ export function sequence(emit){
   if(count>=3)emit(clip,true,revision,group)
   revision++
  }
- function push(r,t){
-  const present=visible(r)
-  if(rows.length&&t-last>=460)finish()
+ function push(r,t,inView=visible(r)){
+  const present=inView&&visible(r)
+  if(rows.length&&t-last>=460&&(!inView||present))finish()
   if(!present){
    if(t-ended>450)held=undefined
    if(rows.length&&rows.length<200)rows.push(r)

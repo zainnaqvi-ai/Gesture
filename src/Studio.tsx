@@ -1,3 +1,5 @@
+import {cached} from './calibration.mjs'
+import {device} from './profile.mjs'
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {ArrowLeft,ArrowRight,ChevronDown,PencilLine,BookOpen,Check,Expand,Languages as Globe,LoaderCircle,LockKeyhole,Menu,MessageCircle,RotateCcw,Sparkles,Square,Video,VideoOff,Volume2,X} from 'lucide-react'
 import {useContinuity} from './continuity'
@@ -24,6 +26,7 @@ export default function Studio(){
  const [page,route]=useState<Page>('home'),[menu,open]=useState(false)
  const [entry,transition]=useState<'idle'|'moving'|'prompt'>('idle')
  const entering=entry==='moving'
+ const [calibration,requestCalibration]=useState(false)
  const [report,saveReport]=useState('')
  const [cameraError,setCameraError]=useState<'denied'|'error'|'focus'|'model'>()
  const [blocked,setBlocked]=useState(false)
@@ -75,11 +78,11 @@ export default function Studio(){
   }
   if(source){capture(undefined);setReview(false);setExited(true)}
   if(pending)clearMessage()
-  if(next!=='sign')setCameraError(undefined)
+  if(next!=='sign'){setCameraError(undefined);requestCalibration(false)}
   if(next==='sign'&&(page==='home'||!review)){
    if(page==='home'&&!(navigator as Navigator&{connection?:{saveData:boolean}}).connection?.saveData){
     warm()
-    Tracker.prepare()
+    Tracker.prepare(cached(device()))
    }
    if(cinema&&page==='home'){
     setReview(false);setExited(false)
@@ -110,7 +113,7 @@ export default function Studio(){
   setExited(false)
   setCameraError(undefined)
   clearMessage()
-  const camera=navigator.mediaDevices?.getUserMedia?.({video:{width:{ideal:640},height:{ideal:480},aspectRatio:{ideal:4/3},facingMode:{ideal:'user'},frameRate:{ideal:30}},audio:false})??Promise.reject(Error('Camera unavailable'))
+  const camera=navigator.mediaDevices?.getUserMedia?.({video:device().video,audio:false})??Promise.reject(Error('Camera unavailable'))
   camera.catch(()=>{})
   capture(camera)
  }
@@ -128,7 +131,7 @@ export default function Studio(){
  },[page])
  const warm=()=>{if(!(navigator as Navigator&{connection?:{saveData:boolean}}).connection?.saveData)initModel().catch(()=>{})}
  function remove(i:number){clearMessage();edit(list=>list.filter((_,k)=>k!==i))}
- const finish=()=>{capture(undefined);setReview(true)}
+ const finish=()=>{requestCalibration(false);capture(undefined);setReview(true)}
  function pick(option:Answer){
   voice.forget();approve(false);choose(false);show(option)
  }
@@ -259,7 +262,9 @@ export default function Studio(){
   </header>
   <main id="main" tabIndex={-1} key={page} inert={entering}>
    {exited&&(!cinema||!welcome)&&page!=='sign'&&<small className="cameraNotice" role="status">{t('Camera off · You left Signing','کیمرہ بند ہے · آپ نے سیکشن بدل دیا')}</small>}
-   {page==='learn'?<Learn/>:page==='settings'?<Settings cloud={voice.cloud}/>:page==='about'?<About/>:<>
+   {page==='learn'?<Learn/>:page==='settings'?<Settings cloud={voice.cloud} calibrate={device().calibrate?()=>{
+    setReview(false);requestCalibration(true);navigate('sign');transition('prompt')
+   }:undefined}/>:page==='about'?<About/>:<>
     {!welcome&&<dialog className="consent" data-stage={scene.active?'cinema':undefined} ref={consent} onClose={()=>{if(!source)Tracker.discard()}}
      onKeyDown={e=>{if(scene.active&&e.key==='Escape'){e.preventDefault();navigate('home')}}} aria-labelledby="camera-title" aria-describedby="camera-details">
      <div className="consentMark"><Video aria-hidden="true"/></div>
@@ -283,8 +288,8 @@ export default function Studio(){
      </div>
      {cinema?<Portrait/>:<Sculpture/>}
     </section>:source||!review?<section className="signing" inert={scene.active} aria-label={links[0][1]}>
-     {source?<Capture save={saveReport} source={source} append={id=>edit(a=>[...a,id])} count={ids.length} done={finish} cancel={problem=>{
-      capture(undefined);setReview(false);setCameraError(problem)
+     {source?<Capture recalibrate={calibration} save={saveReport} source={source} append={id=>edit(a=>[...a,id])} count={ids.length} done={finish} cancel={problem=>{
+      requestCalibration(false);capture(undefined);setReview(false);setCameraError(problem)
       if(cinema&&problem==='denied'){deny(true);navigate('home')}
       else if(scene.active)scene.reset('camera')
      }}/>:<>

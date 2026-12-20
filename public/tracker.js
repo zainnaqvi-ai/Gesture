@@ -30,7 +30,7 @@ self.onmessage=async ({data})=>{
   const t=performance.now();
   if(!mp){
    mp=handsOnly?new Hands({locateFile}):new Holistic({locateFile});
-   mp.setOptions(handsOnly?{selfieMode:false,modelComplexity:1,maxNumHands:2,minDetectionConfidence:.4,minTrackingConfidence:.4}:{selfieMode:false,modelComplexity:1,smoothLandmarks:true,minDetectionConfidence:.4,minTrackingConfidence:.4,enableSegmentation:false,refineFaceLandmarks:false});
+   mp.setOptions(data.options);
    mp.onResults(r=>{if(inspect)boxes=observeHands(r,handsOnly);result=pack(handsOnly?handSlots(r):r);r.image?.close?.()});
    await Promise.all([mp.initialize(),weights])
    self.gesturePreload?.clear()

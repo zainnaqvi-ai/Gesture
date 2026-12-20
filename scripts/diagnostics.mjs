@@ -35,6 +35,7 @@ try{
    await p.locator('.intro .primary').click()
    await p.locator('.consent .primary').click()
    if(mode!=='asset'){
+    if(mobile)await p.locator('[data-skip]').click()
     await p.locator('.capture .controls .primary').waitFor()
     if(['cpu','worker'].includes(mode)){
      await p.locator('.trackingTip button').filter({hasText:'Try hand-only'}).click()

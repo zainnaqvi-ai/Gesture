@@ -1,4 +1,4 @@
-# Gesture V1.0.5 evaluation
+# Gesture V1.0.6 evaluation
 
 Gesture is a supervised pilot for short, user-confirmed messages. The recognition benchmark, software regressions and live composition check measure different parts of the system.
 
@@ -57,6 +57,27 @@ V1.0.3 prepares the model and a blank tracking worker during the signing transit
 Mobile emulation in Chrome used a 720 × 960 canvas stream. Archived landmarks exercised the overlay and ONNX classifier with stalled video callbacks and rejected bitmap conversion. Blank frames exercised the real worker, compatibility path and recovery after a worker failure. These checks do not measure physical smartphone accuracy.
 
 ### Mobile candidate
+
+V1.0.6 requests the front camera at 720 × 960 in portrait or 960 × 720 in landscape on compact coarse-pointer screens, capped at 1280 per axis. Desktop requests 1280 × 720. Track settings are checked once and preferred constraints reapplied if needed. Display mapping uses actual video dimensions. Rotation resets tracking. Hiding the tab stops capture and requires consent on return.
+
+Eight four-second trials compare existing MediaPipe graphs. Every processed frame in a trial is expected to contain an open hand. Detection rate is usable landmark frames divided by processed frames. FPS counts completed frames per second. Jitter measures mean frame-to-frame displacement of corresponding points in normalized image coordinates, expressed as a percentage. First detection is timed from the start of the trial. Initialization is excluded. A configuration must achieve at least 95% detection, 15 FPS and first detection within one second. Highest detection rate wins, then lowest median inference time. Only the winning ID is stored. Sign classification thresholds are unchanged.
+
+A local Chrome run used software WebGL and the same raised-hand fixture in a synthetic 720 × 960, 30 FPS stream. These are single runs on a computer. The fixture is stationary and is not a PSL accuracy benchmark.
+
+| Worker request | Long edge | Confidence | Detections | FPS | Median ms | Jitter % | First ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Holistic GPU | 640 | 0.4 | 13/28 | 7.0 | 115.7 | 0.49 | 336 |
+| Holistic GPU | 480 | 0.4 | 12/29 | 7.3 | 116.7 | 1.46 | 606 |
+| Hands GPU | 640 | 0.4 | 54/54 | 13.5 | 50.2 | 0.03 | 116 |
+| Hands GPU | 480 | 0.4 | 63/63 | 15.75 | 37.2 | 0.01 | 79 |
+| Hands GPU | 480 | 0.3 | 59/59 | 14.75 | 49.6 | 0.01 | 86 |
+| Hands CPU | 640 | 0.4 | 38/38 | 9.5 | 80.7 | 0.01 | 109 |
+| Hands CPU | 480 | 0.4 | 38/38 | 9.5 | 80.5 | 0.01 | 132 |
+| Hands CPU | 480 | 0.3 | 36/36 | 9.0 | 82.1 | 0.01 | 136 |
+
+The winning setup also detected a hand on 178/178 frames of a ten-second local recording of the fixture. The classifier accepted one segment from the held pose. A detected hand does not establish intended meaning. The 280 ms loss grace period keeps the status and segment aligned without synthesizing coordinates. A completed sign remains in the message after hands leave the frame.
+
+On the same 640 × 480 desktop synthetic source in local Chrome, three four-second windows produced 73/73 detections on V1.0.5 and 96/96 on V1.0.6. Median window FPS was 5.99 and 8.00 respectively. Software rendering and host load vary. Physical Galaxy S25 acceptance in Chrome and Samsung Internet remains unverified.
 
 V1.0.5 gates sequence collection on the same processed-frame check as the camera UI. Desktop and mobile use one capture path. Video and landmarks share a contained, mirrored preview. Only unmirrored source pixels reach inference. Changes to intrinsic video size reset the overlay and segment. The live tracker processes one frame at a time at up to 32 FPS, with the longest input side capped at 640 px.
 
