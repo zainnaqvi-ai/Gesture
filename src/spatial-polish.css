@@ -1,0 +1,136 @@
+/* C.2 alone. The viewport always has an opaque backing, including overscroll. */
+html[data-spatial=on]{
+ --night:#090617;
+ background-color:var(--bg);
+ overscroll-behavior:none;
+ body,#root{min-height:100svh;background-color:var(--bg)}
+ &:has(.welcome),&:has(.journey:not([data-phase=resolving])){background-color:var(--night);color-scheme:dark}
+ body:has(.welcome),body:has(.journey:not([data-phase=resolving])),body:has(.welcome) #root,body:has(.journey:not([data-phase=resolving])) #root{background:var(--night)}
+ body:has(.welcome) #root,.journey{
+  background-color:var(--night);
+  background-image:radial-gradient(ellipse at 74% 51%,#36205f 0,transparent 53%),linear-gradient(118deg,#080612,#130c29 67%,#0c0918);
+ }
+ body:has(.welcome) #root{display:flex;flex-direction:column;overflow:clip}
+ body:has(.welcome) header{flex-shrink:0}
+ body:has(.welcome) main{flex:1;display:flex;flex-direction:column}
+ .welcome{flex:1;min-height:0}
+ .welcome .intro{padding-block:clamp(1.4rem,4.5vh,3rem)}
+ .welcome .intro h1:lang(en){font-size:clamp(4.5rem,min(7.4vw,12.2vh),7.5rem);font-weight:445;line-height:1.01}
+ .welcome .intro p{color:#d0c9e4}
+ .intro .primary:hover{box-shadow:0 6px 35px #ab77f545}
+ .portrait{perspective:1100px;pointer-events:auto;isolation:isolate;width:min(97%,63svh);--lookX:0;--lookY:0}
+ .portrait>.signPane{border-radius:8%;background:radial-gradient(ellipse at 35% 17%,#9873cc39,#52328822 52%,#231a4344);box-shadow:inset 0 0 0 1px #dfceff36,inset 0 2px 1px #f4e7ff52,0 28px 64px -48px #070312}
+ .portrait>.signPane:before{opacity:.6}
+ .orbit{position:absolute;inset:-9%;width:118%;color:#ceadff6b;overflow:visible;pointer-events:none;transform:translate(calc(-8px * var(--lookX)),calc(-7px * var(--lookY)));transition:transform .48s ease-out}
+ &:lang(ur) .welcome .intro{padding-block:1rem}
+ &:lang(ur) .welcome .intro h1{margin-block:.6rem}
+ &:lang(ur) .welcome .intro p{margin-block:.9rem}
+ .portrait .corners{inset:6%;opacity:.66}
+ .portrait .signPane small{top:9%;left:10%;font-size:clamp(10px,2.3cqw,13px);color:#e5d7fc}
+ .handArt canvas{position:absolute;width:100%;height:auto;left:0;top:-5%;opacity:0;transition:opacity .26s ease}
+ .handArt[data-lit] canvas{opacity:1}
+ .handArt[data-lit] :is(img,.graph),.handArt[data-lit] .lit.loaded{opacity:0;transition:opacity .24s ease}
+ .handArt img.immediate{filter:none}
+ .handArt:after{display:none}
+ .portrait .signPane .handArt:not([data-lit]) .graph g{animation:signal 3.9s ease-in-out infinite;animation-delay:calc(.15s * var(--rank))}
+ .portrait .handArt:not([data-lit]){transform-origin:40% 85%;transform:translate(calc(4px * var(--lookX)),calc(3px * var(--lookY))) rotateY(calc(7deg * var(--lookX))) rotateX(calc(-5deg * var(--lookY)));transition:transform .38s ease-out}
+ .portrait:not([data-paused]) .handArt:not([data-lit]) .graph{animation:inkBreath 6s ease-in-out infinite}
+ .portrait[data-paused] *, .portrait[data-paused] *:after{animation-play-state:paused!important}
+ .journey .handArt .graph g{animation:signal .72s ease-out both}
+ .journey .signPane .handArt[data-lit] canvas{opacity:1;transition:none}
+ .journey .stack .signPane{filter:none}
+ .journey .stack .landPane .graph{width:70%;left:38%;top:11%;color:#dfd8ff}
+ .journey .landPane .graph polyline{stroke-dasharray:1;stroke-dashoffset:1;animation:drawBones .72s .54s var(--expo) forwards}
+ .journey .chain span{animation:appearToken .45s .78s var(--expo) both}
+ .journey .chain span:nth-child(2){animation-delay:.86s}
+ .journey .chain span:nth-child(3){animation-delay:.94s}
+ .journey .sample{animation:appearToken .46s 1s var(--expo) both}
+ .journey .stack .messagePane{--delay:.52s}
+ .journey .stack .meaningPane{--delay:.43s}
+ .journey .stack .landPane{--delay:.34s}
+ .journey .stack .signPane{--delay:.42s}
+ .journey .dolly{animation-name:spatialDolly}
+ .journey[data-phase=resolving] .dolly{animation-name:cameraLand}
+ .journey .stack .landPane .graph{left:37%;top:15%}
+ .journey .stack .landPane small,.journey .stack .signPane small{color:white}
+ .journey .signPane .handArt canvas{transition:none}
+ .journey .signPane .handArt[data-lit] :is(img,.graph){transition:none}
+ .journey .skipScene{min-width:48px;min-height:48px}
+ .journey .stack .messagePane .sound{opacity:.72}
+ .journey .stack .signPane .handArt{transform-origin:100% 50%}
+ .journey[data-phase=resolving] .signPane .handArt{animation:c2Ghost .34s both}
+ .journey[data-phase=resolving] .stack .signPane{background:transparent;box-shadow:none}
+ .journey[data-phase=resolving] .stack .signPane:before{display:none}
+ .journey[data-phase=resolving] .corners{inset:2%;border-width:2px}
+ .journey[data-phase=resolving] .stack .messagePane .sample{animation:disperse .22s both}
+ .journey[data-phase=resolving] .chain span{animation:disperse .28s both}
+ .journey .stack small{font-weight:600;font-size:3.05cqw;animation:appearToken .32s .91s both}
+ .journey .stack .meaningPane .chain span{font-size:4.8cqw}
+ .journey[data-phase=resolving] .stack .pane:not(.signPane){animation-name:foldGlass}
+ .journey[data-phase=resolving] .stack .signPane{animation-name:openLens}
+ .journey[data-phase=resolving] .distant,.journey[data-phase=resolving] .universe:before{animation:disperse .37s both}
+ .journey[data-phase=resolving] .stack .signPane small{opacity:0;animation:none}
+ .journey[data-phase=waiting] p{margin:0 auto;max-width:65vw}
+ &:has(.journey),body:has(.journey){overflow:hidden}
+ body:has(.welcome) #root{overflow-x:clip}
+ .signing .controls,.result .secondaryTools{flex-wrap:wrap}
+ .review .actions button{max-width:100%;overflow-wrap:anywhere}
+ .signing:has(.idleCamera){animation-duration:.36s}
+ body:has(.journey[data-phase=resolving]) header{animation:arriveControls .36s .53s both}
+ body:has(.journey[data-phase=resolving]) .signing .controls{opacity:1;transition-delay:.59s}
+ .review.hasMessage{position:relative;z-index:1}
+ .review:not(.hasMessage),.review:not(.hasMessage)>.primary{animation:cReturn .36s var(--ease) both}
+ .converge{z-index:0}
+ .converge .meaningLift{width:var(--width);margin-top:0;height:var(--height);max-height:70vh}
+ .meaningLift span,.messageLight{border-radius:16px;border:1px solid var(--edge);background:linear-gradient(125deg,#aa8beb33,#b8a7f709);box-shadow:0 10px 38px -13px #4a219324}
+ .meaningLift span+span{height:100%;transform:translateZ(24px) translateY(5px);background:linear-gradient(115deg,#8768de54,#d9b8ff26)}
+ .messageLight{background:linear-gradient(128deg,#f4dfff7d,#b7a3fd30 52%,#7254e724);box-shadow:inset 2px 1px 1px #fff8,0 12px 44px #7d43d938}
+ .messageLight:after{display:none}
+ .converge i{border-radius:9px;background:var(--wash);border:1px solid var(--edge)}
+ :focus:not(:focus-visible){outline:none}
+ @media(max-width:980px){.welcome .intro h1:lang(en){font-size:clamp(3rem,6.7vw,5rem)}}
+ @media(max-width:800px){
+  .welcome .intro{padding-block:1.3rem}
+  .welcome .intro h1:lang(en){font-size:clamp(2.55rem,12vw,5rem)}
+  .portrait{width:min(81%,21rem,30svh);margin-block:1rem 0}
+  .journey .dolly{width:min(52vw,44svh);--pitch:4vw}
+  .journey .stack .signPane{--slide:91%}
+  .journey .stack .signPane .handArt{animation-name:c2Fit}
+  .journey[data-phase=resolving] .stack .signPane .handArt{animation-name:c2Ghost}
+  .journey .stack .meaningPane .chain{width:39%;right:4%}
+  .journey .stack .messagePane .sample{gap:4cqw}
+  .welcome .intro p{margin-block:.8rem}
+  .portrait .orbit{inset:-6%;width:112%}
+  .journey .sample span:lang(ur){font-size:7.35cqw}
+  .journey .sample em{font-size:5cqw}
+  .journey .stack .meaningPane .chain span{font-size:5.9cqw}
+  .journey .stack small{font-size:4cqw}
+  .journey[data-phase=waiting] p{inset:auto auto 12vh 5vw;max-width:90vw}
+ }
+ &[data-theme=contrast]{
+  --night:black;
+  body:has(.welcome) #root,.journey{background:black}
+  .welcome .intro p{color:var(--ink)}
+  .intro .primary{box-shadow:none}
+ }
+ &[data-quality=reduced]{
+  .review:not(.hasMessage)>.primary,.orbit,.handArt,.handArt img,.portrait *,.portrait *:after,.review,.journey *,.consent[open]{animation:none!important;transition:none!important}
+  .journey .landPane .graph polyline{stroke-dashoffset:0}
+ }
+}
+@keyframes signal{0%,34%,100%{opacity:.58}11%{opacity:1;fill:#fff}}
+@keyframes inkBreath{0%,100%{opacity:.72}50%{opacity:1}}
+@keyframes drawBones{to{stroke-dashoffset:0}}
+@keyframes appearToken{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes foldGlass{from{opacity:var(--power);transform:translate3d(var(--slide),0,calc(var(--dz)*var(--pitch)))}47%,100%{opacity:0;transform:none}}
+@keyframes openLens{from{opacity:.64;transform:translate3d(var(--slide),0,calc(var(--dz)*var(--pitch)))}60%{opacity:.8}to{transform:none;opacity:0}}
+@keyframes disperse{to{opacity:0}}
+@keyframes arriveControls{from{opacity:0}to{opacity:1}}
+@keyframes spatialDolly{
+ 0%{transform:translate3d(var(--sx),var(--sy),0) scale(var(--sz))}
+ 23%{transform:translate3d(0,-2vh,0) rotateY(19deg) rotateX(-4deg) scale(.8)}
+ 60%{transform:translate3d(0,-7vh,0) rotateY(33deg) rotateX(-7deg) rotateZ(-4deg) scale(.76)}
+ 100%{transform:translate3d(0,-8vh,0) rotateY(30deg) rotateX(-6deg) rotateZ(-3deg) scale(.78)}
+}
+@keyframes c2Ghost{from{opacity:1;transform:translateX(6%) scale(.69)}to{opacity:0;transform:none}}
+@keyframes c2Fit{0%,27%{transform:none}100%{transform:translateX(5%) scale(.6)}}

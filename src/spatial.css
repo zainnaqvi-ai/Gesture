@@ -1,0 +1,110 @@
+/* Local illustrative surfaces only. All CSS animation ends before capture. */
+html[data-visual=c]{
+ --spine:clamp(12px,1.4vw,23px);
+ --plate:#e5e2f5;--pin:#533b97;--thread:#674baf;--shade:#30285326;
+ --rim:inset 0 1px 1px #ffffffdc,inset 0 -1px 1px #7d70a528;
+ --hatch:radial-gradient(circle,color-mix(in srgb,var(--line) 35%,transparent) .65px,transparent 1px);
+ &[data-theme=dark]{
+  --plate:#242039;--pin:#f8f7ff;--thread:#d6caff;--shade:#0008;
+  --rim:inset 1px 1px 1px #e8e4ff55,inset -1px -1px 1px #c0adff36;
+  .palm img{filter:brightness(.91) contrast(1.14) saturate(1.22)}
+  .points>svg:first-child{filter:drop-shadow(0 0 4px #5639bc)}
+ }
+ .exhibit{width:min(96%,63svh);max-width:41rem;aspect-ratio:500/470;margin-inline:auto;animation:none;pointer-events:none}
+ .assembly{position:relative;width:100%;height:100%;transform-style:preserve-3d;direction:ltr}
+ .exhibit .assembly{position:absolute;inset:0;transition:none}
+ .plane{position:absolute;inset:0;border-radius:var(--spine);overflow:hidden;backface-visibility:hidden;outline:1px solid var(--edge);outline-offset:-1px;box-shadow:var(--rim);color:var(--line)}
+ .plane svg,.plane img{position:absolute;width:100%;height:100%;inset:0}
+ .frame{background:var(--hatch) 50% 50% / 12px 12px,var(--plate);box-shadow:var(--rim),var(--depth)}
+ .frame svg{opacity:.68}
+ .palm img,.points>svg:first-child{height:auto;top:-5%}
+ .palm{background:linear-gradient(122deg,#ffffff38,transparent 42%);outline-color:transparent}
+ .points{color:var(--thread);outline-color:transparent}
+ .points>svg:first-child{stroke-width:3;stroke:var(--pin);color:var(--surface)}
+ .points .guides{opacity:.7;stroke-width:1}
+ .workspace{outline-color:var(--edge);color:var(--accent)}
+ .sheet{opacity:0}
+ .welcome .palm{animation:cPalm .87s var(--ease) both}
+ .welcome .points>svg:first-child path{animation:trace .78s var(--ease) .1s both}
+ .welcome .points g{transform-box:fill-box;transform-origin:center;animation:pin .24s ease both}
+ .welcome .frame{animation:cFrame .66s var(--ease) both}
+ .welcome .workspace{animation:enter .72s var(--ease) both}
+ .handoff.theatre{background:var(--bg);animation:cLift 1.68s linear both;direction:ltr;perspective:none;display:block}
+ .theatre:before{content:'';position:absolute;inset:0;background:var(--hatch) center/18px 18px;mask-image:radial-gradient(ellipse,black 12%,transparent 72%);opacity:.6}
+ .stage{position:absolute;inset:0;display:grid;place-items:center;perspective: max(1100px,115vw)}
+ .stage .assembly{
+  width:min(43vw,60vh);aspect-ratio:500/470;height:auto;
+  --z:min(12vw,16vh);
+  animation:cOrbit 1.68s cubic-bezier(.38,.02,.22,1) both
+ }
+ .stage .plane{animation:1.68s cubic-bezier(.28,.02,.19,1) both;box-shadow:var(--rim),-12px 24px 48px -12px var(--shade);outline-color:var(--line)}
+ .stage .frame{animation-name:cLens}
+ .stage .palm{animation-name:cPrint;background-color:color-mix(in srgb,var(--plate) 24%,transparent)}
+ .stage .points{animation-name:cBones;background:color-mix(in srgb,var(--glass) 28%,transparent)}
+ .stage .points>svg:first-child{stroke-width:4}
+ .stage .workspace{animation-name:cDesk;background:linear-gradient(114deg,transparent 22%,#c7bdff24 48%,transparent 58%);background-size:240% 100%}
+ .stage .workspace .sheet{animation:cSheet 1.68s ease both}
+ &[data-quality=medium]{
+  .stage .assembly{--z:min(16vw,18vh);--rear:-16%;--fore:16%}
+  .stage .palm{animation-name:cLens;box-shadow:none;background:none}
+  .stage .workspace{animation-name:cBones;box-shadow:none;background:none}
+  .stage .plane{box-shadow:var(--rim)}
+  .stage .sheet,.guides{display:none}
+  .stage .points>svg:first-child{filter:none}
+ }
+ @media(max-width:800px){
+  .exhibit{width:min(87%,22rem,34svh);margin:1rem auto 0}
+  .stage .assembly{width:min(57vw,62vh)}
+ }
+ &[data-theme=contrast]{
+  .frame,.palm,.points,.workspace{background:none;box-shadow:none;filter:none}
+  .exhibit .points{color:#ffe776}
+  .plane{outline-color:white}
+  .welcome *{animation:none}
+ }
+}
+@keyframes cFrame{from{opacity:.25;transform:translateY(14px) rotateX(14deg)}}
+@keyframes cPalm{from{opacity:0;transform:translateY(16px) scale(.97)}}
+@keyframes cLift{0%{opacity:1}10%,80%{opacity:1}100%{opacity:0}}
+@keyframes cOrbit{
+ 0%{transform:translate(var(--originX),var(--originY)) scale(var(--startScale,1)) rotateX(0deg) rotateY(0deg)}
+ 24%{transform:translate(3vw,0) scale(.96) rotateX(9deg) rotateY(24deg) rotateZ(-3deg)}
+ 52%,60%{transform:translate(-1vw,0) scale(.93) rotateX(11deg) rotateY(42deg) rotateZ(-6deg)}
+ 80%{transform:translate(0,0) rotateX(3deg) rotateY(11deg) scale(1.05)}
+ 100%{transform:translate(0,0) rotateX(0) rotateY(0) scale(1.22)}
+}
+@keyframes cLens{
+ 0%,19%{transform:none;opacity:1}
+ 48%,60%{transform:translate3d(var(--rear,-34%),0,calc(-1.5 * var(--z)));opacity:.94}
+ 86%,100%{transform:translateZ(0) scaleX(1.4);opacity:.84}
+}
+@keyframes cPrint{
+ 0%,23%{transform:none;opacity:1}
+ 50%,61%{transform:translate3d(-11%,0,calc(-.5 * var(--z))) rotateY(-3deg);opacity:.98}
+ 84%,100%{transform:translateZ(15px);opacity:0}
+}
+@keyframes cBones{
+ 0%,25%{transform:none;opacity:1}
+ 51%,62%{transform:translate3d(var(--fore,11%),0,calc(.5 * var(--z))) rotateY(-5deg);opacity:.91}
+ 82%{opacity:1;transform:translateZ(28px) scale(1.05)}
+ 100%{transform:translateZ(44px) scale(1.24);opacity:0}
+}
+@keyframes cDesk{
+ 0%,26%{transform:none;opacity:1}
+ 54%,62%{transform:translate3d(34%,0,calc(1.5 * var(--z))) rotateY(-7deg);opacity:.84}
+ 85%,100%{transform:translateZ(35px) scaleX(1.32);opacity:.95}
+}
+@keyframes cSheet{0%,25%{opacity:0}50%,64%{opacity:.95}83%,100%{opacity:0}}
+
+html[data-visual=c]{
+ .result,.result h1{animation:none}
+ .converge{position:fixed;inset:0;overflow:hidden;z-index:6;pointer-events:none}
+ .converge i{position:absolute;top:-20px;left:-34px;width:68px;height:40px;display:flex;align-items:center;justify-content:center;gap:5px;background:var(--wash);border:1px solid var(--line);border-radius:10px;opacity:0}
+ .converge b{width:6px;height:19px;background:var(--accent);border-radius:50%}
+ .returning *{animation:none!important}
+ .returning,.review,.signing:has(.idleCamera){animation:cReturn .32s var(--ease) both}
+ .signing:has(.capture){animation:none}
+ .consent[open]{animation:cReturn .26s var(--ease) both}
+ &[data-quality=reduced] :is(.welcome,.welcome *,.review,.signing,.consent,.page){animation:none!important}
+}
+@keyframes cReturn{from{opacity:.52;transform:perspective(1100px) translateY(9px) translateZ(-28px) rotateX(2deg)}to{opacity:1;transform:none}}

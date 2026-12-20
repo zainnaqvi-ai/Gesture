@@ -1,0 +1,21 @@
+# Gesture · Attribution and redistribution
+
+## Data and models
+
+- [Dynamic Word-Level Pakistan Sign Language Dataset](https://huggingface.co/datasets/mohibkhansherwani/DynamicWordLevelPakistanSignLanguageDataset), Mohib Ullah Khan Sherwani and the SignSpeak team. The dataset card specifies [Apache 2.0](models/Apache-2.0.txt). Gesture selected and processed the V2 landmark sequences, trained the 40-output classifier, calculated its calibration and hand guard, and repacked 40 examples as float32 for mirrored playback. The exported ONNX weights, associated JSON and example file are included. The full archive is obtained separately.
+- [Pakistan Sign Language dictionary](https://psl.org.pk/dictionary) by Family Educational Services Foundation provides external reference demonstrations. Gesture links to the pages. The videos remain with their publishers.
+- Groq hosts the composition model. Its weights are not distributed here.
+
+## Application assets and libraries
+
+- The hand mesh and static image were rendered from Gesture's procedural geometry. See [mesh generator](scripts/sculpt-hand.mjs) and [poster renderer](scripts/render-poster.mjs). The README image is a screenshot of Gesture.
+- [MediaPipe Holistic](https://www.npmjs.com/package/@mediapipe/holistic) by Google, Apache 2.0. The asset build marks the modified script and adapts its WebGL context binding for workers.
+- [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) by Microsoft, [MIT](models/onnxruntime-LICENSE.txt). See also the project's [third-party notices](https://github.com/microsoft/onnxruntime/blob/main/ThirdPartyNotices.txt).
+- React, React DOM and Scheduler use MIT terms. Lucide React includes ISC and MIT notices. Geist, Manrope and Noto Nastaliq Urdu use the SIL Open Font License 1.1. See [Geist license](public/fonts/geist-OFL.txt). The build includes applicable package license texts in `dist/runtime/notices.txt`, linked through About.
+- [eSpeak NG](https://github.com/espeak-ng/espeak-ng) via [Echogarden](https://github.com/echogarden-project/espeak-ng-emscripten) is a GPL-licensed build tool. The build synthesizes clips from the application vocabulary. The engine is not bundled in the browser. No provider audio is included.
+
+## Service terms
+
+Cloud features require authorized provider accounts. [ElevenLabs publication terms](https://elevenlabs.io/docs/help-center/legal/can-i-publish-the-content-i-generate-on-the-platform) restrict free-plan output to noncommercial use and require attribution in the title of shared recordings. Include **elevenlabs.io** in that title when applicable. Check the applicable plan before sharing audio.
+
+Third-party terms remain with their respective works. This repository does not grant a separate open-source license for original Gesture code or artwork.

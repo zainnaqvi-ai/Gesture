@@ -1,0 +1,77 @@
+html[data-visual=c]{
+ --bg:#f6f6fa;--surface:#fff;--ink:#1c1f32;--muted:#55596e;--accent:#604aa0;--primary:#59419d;--wash:#ebe8f6;--rule:#d6d6e3;
+ --edge:#afaac8;--line:#7864b8;--glass:rgb(251 250 255/.72);--depth:0 18px 42px -20px #36305d35,0 2px 4px #221b4608;
+ --display:clamp(3.85rem,min(6.8vw,11.2svh),7.45rem);--heading:clamp(1.85rem,3.1vw,2.85rem);
+ --subhead:clamp(1.2rem,1.7vw,1.45rem);--body:1rem;--label:.875rem;--radius:14px;--measure:42rem;
+ --ease:cubic-bezier(.2,.75,.24,1);
+ &[data-theme=dark]{
+  --bg:#101018;--surface:#191926;--ink:#faf9ff;--muted:#c0bfd3;--accent:#c6baff;--primary:#c2b1ff;--wash:#2b2641;--rule:#38374e;
+  --edge:#696587;--line:#c6b3ff;--glass:rgb(34 31 58/.62);--depth:inset 0 1px #eae2ff1c,0 22px 50px -16px #0009;
+ }
+ &[data-theme=contrast]{--bg:#000;--surface:#000;--ink:#fff;--muted:#ededed;--accent:#ffe776;--primary:#ffe776;--wash:#202020;--rule:#fff;--edge:white;--line:#ffe776;--glass:#000;--depth:none}
+ body{font-size:var(--body)}
+ button,select{border-radius:10px}
+ button:lang(en){font-weight:620}
+ .brand:lang(en){font-weight:800}
+ .primary{box-shadow:inset 0 1px 0 #ffffff29,0 4px 10px -6px #29175975}
+ .primary:lang(en){font-weight:690}
+ header:before{content:'';position:absolute;inset:auto var(--gutter) 0;border-bottom:1px solid var(--rule)}
+ nav button:lang(en){font-size:var(--label)}
+ nav [aria-current]:after{width:1.65rem}
+ .page h1,.review:not(.hasMessage) h1{font-size:var(--heading);letter-spacing:-.048em;text-wrap:balance}
+ .page h2{font-size:var(--subhead)}
+ .page h1:lang(ur),.review:not(.hasMessage) h1:lang(ur){font-size:clamp(1.65rem,2.7vw,2.25rem)}
+ @media(min-width:981px){.intro h1:lang(en){font-size:var(--display);letter-spacing:-.069em;line-height:1.045;font-weight:635}}
+ .eyebrow:lang(en){letter-spacing:.165em;font-weight:760}
+ .intro p{max-width:22em}
+ .intro small:lang(en){font-size:var(--label)}
+ .review:not(.hasMessage){max-width:55rem}
+ .review .reading{font-size:clamp(1.25rem,2vw,1.6rem);max-width:var(--measure);margin-inline:auto;text-wrap:pretty}
+ .review .strip{gap:.55rem}
+ .review .strip button{border-radius:9px;font-size:var(--body)}
+ .review.hasMessage{max-width:62rem}
+ .hasMessage .topline{padding-top:.55rem}
+ .result{position:relative;isolation:isolate;gap:clamp(.45rem,1.85vh,1.2rem)}
+ .review .result h1:lang(en){font-weight:610;letter-spacing:-.035em;text-wrap:balance}
+ .review .result[data-size=long] h1:lang(en){text-wrap:pretty;letter-spacing:-.018em;line-height:1.54}
+ .languageControls{border-radius:12px;background:var(--surface);padding:2px;box-shadow:0 0 0 1px var(--rule),0 4px 14px -8px #281e5020}
+ .languageControls label{padding-inline:.8rem}
+ .result .primary{min-width:min(17rem,100%)}
+ .review .result .source{color:var(--muted);text-wrap:balance}
+ .secondaryTools button,.hasMessage .topline button{font-size:var(--label)}
+ .result .tools{gap:.7rem}
+ .tools .primary{border-radius:12px}
+ .result .attribution{text-wrap:balance}
+ @media(max-width:470px){
+  .languageControls label{padding-inline:.4rem}
+  .hasMessage .topline{padding-top:.15rem}
+  .result .tools{gap:.32rem}
+ }
+ @media(max-height:700px){.result{gap:.45rem}}
+}
+
+html[data-visual=c]{
+ .camera,.clip{border-radius:var(--radius);box-shadow:var(--depth)}
+ .idleCamera{background:var(--surface);border-color:var(--edge)}
+ .idleContent{max-width:36rem}
+ .idleContent h1{font-size:var(--heading)}
+ .cameraSwitch{border-radius:12px}
+ .consent{border-color:var(--edge);border-radius:18px;box-shadow:var(--depth)}
+ .consent h2{font-size:var(--subhead)}
+ .settings,.about{max-width:45rem}
+ .settings .row{padding-block:.78rem;font-weight:600}
+ .settings .row:lang(ur){font-weight:400}
+ .switch{background:var(--surface);box-shadow:0 0 0 1px var(--rule);border-radius:12px}
+ .switch button{font-size:var(--label)}
+ .about h2{padding-top:1.2rem;margin-top:1.8rem;border-top:1px solid var(--rule)}
+ .about p:lang(en){font-size:var(--body);max-width:66ch;line-height:1.76}
+ .about p:first-of-type{font-size:var(--subhead);color:var(--ink);letter-spacing:-.022em;text-wrap:pretty}
+ .about .links{gap:.5rem 1.6rem}
+ .lessonHead h2{font-size:var(--subhead)}
+ .learn .entries{padding-inline:.4rem}
+ .learn .entries button{border-radius:10px}
+ .learn .clip{border:1px solid var(--edge)}
+ .lessonFoot{font-size:var(--label)}
+ .lessonFoot:lang(ur){font-size:1rem}
+ &[data-theme=contrast] :is(.primary,.languageControls,.switch){box-shadow:none}
+}

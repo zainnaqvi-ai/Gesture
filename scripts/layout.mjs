@@ -1,0 +1,77 @@
+import {mkdirSync} from 'node:fs'
+mkdirSync('.validation',{recursive:true})
+import {chromium} from 'playwright-core'
+import assert from 'node:assert/strict'
+const browser=await chromium.launch({channel:'chrome'})
+try{
+ const p=await browser.newPage({reducedMotion:'reduce'})
+ const errors=[]
+ p.on('pageerror',e=>errors.push(e.message))
+ await p.route('**/api/**',r=>r.fulfill({json:{enabled:false}}))
+ await p.goto(process.env.GESTURE_URL||(process.env.GESTURE_DEV||'http://127.0.0.1:5180/'))
+ p.setDefaultTimeout(7000)
+ const btn=name=>p.getByRole('button',{name,exact:true})
+ const nav=async i=>{
+  if(await p.locator('button.mobile').isVisible())await p.locator('button.mobile').click()
+  await p.locator('nav button').nth(i).click()
+ }
+ async function shot(tag){
+  await p.evaluate(()=>document.fonts.ready)
+  await p.screenshot({path:'.validation/'+tag+'.png',fullPage:true})
+  const overflow=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth)
+  if(overflow>1)errors.push([tag,overflow])
+  const overlap=await p.evaluate(()=>{
+   const items=[...document.querySelectorAll('header button')].map(el=>el.getBoundingClientRect()).filter(r=>r.width)
+   return items.some((a,i)=>items.slice(i+1).some(b=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top))
+  })
+  if(overlap)errors.push([tag,'header overlap'])
+  const small=await p.evaluate(()=>[...document.querySelectorAll('a,button,input,select')].filter(el=>{
+   const r=el.getBoundingClientRect()
+   return r.width>0&&(r.width<44||r.height<44)
+  }).map(el=>el.tagName+'.'+el.className))
+  if(small.length)errors.push([tag,small])
+ }
+ await p.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'})
+ await btn('Start Signing').waitFor()
+ await p.waitForSelector('html[data-theme=light]')
+ assert(await p.evaluate(()=>document.documentElement.dataset.cinema?getComputedStyle(document.documentElement.dataset.spatial?document.querySelector('#root'):document.body).backgroundImage.includes('gradient'):getComputedStyle(document.body).backgroundColor===(document.documentElement.dataset.visual==='c'?'rgb(246, 246, 250)':'rgb(248, 248, 252)')))
+ assert.equal(await p.evaluate(()=>document.getAnimations().length),0)
+ await nav(1)
+ assert.equal(await p.locator('.entries button').count(),40)
+ await p.locator('.brand').click()
+ await p.evaluate(()=>document.querySelector('.sculpture img').decode())
+ for(const width of [1900,1440,810,390,320]){
+  await p.setViewportSize({width,height:width>800?900:844})
+  await shot('home'+width)
+  await nav(1)
+  await p.getByRole('searchbox').fill('مدد')
+  await btn('Play').click();await btn('Pause').click();await btn('Replay').click()
+  assert((await p.locator('.lessonFoot a').getAttribute('href')).endsWith('5071-help'))
+  await shot('learn'+width)
+  await nav(2)
+  assert.equal(await p.locator('.voiceName').textContent(),'Sarah · Female')
+  assert.deepEqual(await p.getByLabel('English voice').locator('option').allTextContents(),['David · Male','Zira · Female'])
+  await p.getByLabel('Appearance').selectOption('dark')
+  await shot('dark'+width)
+  assert.deepEqual(await p.getByLabel('Appearance').locator('option').allTextContents(),['Light','Dark','High contrast'])
+  await p.getByLabel('Appearance').selectOption('contrast')
+  await p.getByLabel('Larger text').check()
+  await btn('Switch interface to Urdu').click()
+  await shot('settings'+width)
+  await nav(3);await shot('about'+width)
+  assert.equal(await p.locator('.about a').count(),4)
+  await btn('انگریزی میں دیکھیں').click()
+  await shot('aboutEn'+width)
+  assert.equal(await p.locator('.about p').first().innerText(),'Gesture is an AI-powered communication platform that interprets Pakistan Sign Language in real time and transforms recognized signs into meaningful bilingual text and speech.')
+  await btn('Switch interface to Urdu').click()
+  await p.locator('.brand').click();await shot('rtl'+width)
+  await nav(0);await p.locator('.consent[open]').waitFor()
+  await p.keyboard.press('Escape');await shot('camera'+width)
+  await p.reload()
+  await p.waitForSelector('html[dir=rtl][data-theme=contrast]')
+  await p.evaluate(()=>localStorage.removeItem('gesture:preferences'))
+  await p.reload();await btn('Start Signing').waitFor()
+ }
+ assert.deepEqual(errors,[])
+ console.log('No overflow, Urdu and preferences persisted, dictionary playback OK')
+}finally{await browser.close()}

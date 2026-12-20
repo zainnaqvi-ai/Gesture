@@ -1,0 +1,32 @@
+{
+  "name": "gesture-psl",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "assets": "node scripts/assets.mjs && node scripts/voices.mjs",
+    "dev": "npm run assets && vite --host 127.0.0.1 --port 5180 --strictPort",
+    "build": "npm run assets && tsc --noEmit && vite build",
+    "test": "node --test tests/*.test.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "layout": "node scripts/layout.mjs",
+    "preview": "vite preview --host 127.0.0.1 --port 4180 --strictPort"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.2.5",
+    "@fontsource/noto-nastaliq-urdu": "^5.2.5",
+    "@mediapipe/holistic": "0.5.1675471629",
+    "lucide-react": "^0.545.0",
+    "onnxruntime-web": "1.31.1",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@echogarden/espeak-ng-emscripten": "^0.3.5",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "playwright-core": "^1.56.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.0"
+  }
+}
