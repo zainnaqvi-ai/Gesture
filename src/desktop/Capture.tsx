@@ -114,7 +114,7 @@ export default function Capture({source,append,done,cancel,count}:Props){
    const resize=()=>{
     if(!v.videoWidth||!v.videoHeight||(v.videoWidth===width&&v.videoHeight===height))return
     width=v.videoWidth;height=v.videoHeight
-    overlay.height=Math.round(overlay.width*height/width)
+    overlay.width=width;overlay.height=height
     recognizer.reset()
     healthy=false;successes=first=last=missing=0;started=performance.now()
     active.current=false;track(false);status('loading')

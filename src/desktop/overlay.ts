@@ -8,7 +8,7 @@ export function skeleton(c:HTMLCanvasElement,row:Float32Array){
   const xy=(i:number):[number,number]=>[row[offset+3*i]*w,row[offset+3*i+1]*h]
   ctx.strokeStyle='#67f2d5';ctx.lineWidth=w/260;ctx.shadowColor='#061935';ctx.shadowBlur=0
   for(const link of links){ctx.beginPath();for(const i of link)ctx.lineTo(...xy(i));ctx.stroke()}
-  ctx.fillStyle='white'
+  ctx.fillStyle=ctx.strokeStyle
   for(let i=0;i<21;i++){ctx.beginPath();ctx.arc(...xy(i),w/190,0,Math.PI*2);ctx.fill();ctx.stroke()}
  }
 }

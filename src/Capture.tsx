@@ -5,7 +5,7 @@ import {useEffect,useRef,useState} from 'react'
 import {Activity,Check,Hand,LoaderCircle,Square,Video,VideoOff} from 'lucide-react'
 import {Tracker,streamFrames,initModel,session,diagnostics,modelStatus} from './engine'
 import {portraitInput} from './hand-slots.mjs'
-import {skeleton} from './Visuals'
+import {skeleton} from './desktop/overlay'
 import {limit} from './grammar.mjs'
 import {findSign} from './lexicon.mjs'
 import {usePrefs} from './preferences'
@@ -137,7 +137,7 @@ export default function Capture({save,source,append,done,cancel,count}:Props){
    const resize=()=>{
     if(!v.videoWidth||!v.videoHeight||(v.videoWidth===width&&v.videoHeight===height))return
     width=v.videoWidth;height=v.videoHeight
-    overlay.height=Math.round(overlay.width*height/width)
+    overlay.width=width;overlay.height=height
     if(profile.mobile){
      const card=v.closest<HTMLElement>('.camera')!
      card.style.aspectRatio=width+'/'+height
@@ -193,6 +193,7 @@ export default function Capture({save,source,append,done,cancel,count}:Props){
     if(r)right++
     if(l||r)usable++
     if(currentState.present){if(missing)guide('none');missing=0}else missing||=now
+    skeleton(overlay,row)
     if(currentState.phase!=='lost'){
      let clipped=false
      if(profile.mobile&&currentState.present){
@@ -201,7 +202,7 @@ export default function Capture({save,source,append,done,cancel,count}:Props){
       }
      }
      if(clipped!==edge){edge=clipped;moveBack(clipped)}
-     if(diagnostics||!profile.mobile)skeleton(overlay,row)
+
      if(diagnostics)drawBoxes(overlay,row)
     }
     if(currentState.ready&&accepted.current<limit)recognizer.push(current.handsOnly?portraitInput(row,v.videoWidth,v.videoHeight):row,time,currentState.present)
